@@ -155,25 +155,33 @@ class TiledOnnxProcessor(
     }
 
     private fun createPaddedTile(source: Bitmap, tile: Tile, size: Int): Bitmap {
-        val sourcePixels = IntArray(tile.width * tile.height)
+        // Read the source region directly into the padded buffer using its full
+        // row stride. This avoids a second tile-sized IntArray allocation.
+        val padded = IntArray(size * size)
         source.getPixels(
-            sourcePixels,
+            padded,
             0,
-            tile.width,
+            size,
             tile.left,
             tile.top,
             tile.width,
             tile.height
         )
-        val padded = IntArray(size * size)
-        for (y in 0 until size) {
-            val sourceY = minOf(y, tile.height - 1)
-            for (x in 0 until size) {
-                val sourceX = minOf(x, tile.width - 1)
-                padded[y * size + x] =
-                    sourcePixels[sourceY * tile.width + sourceX]
+
+        // Extend the last valid pixel across each short row, then replicate the
+        // final valid row downwards. This preserves the previous edge padding.
+        for (y in 0 until tile.height) {
+            val rowStart = y * size
+            val edgePixel = padded[rowStart + tile.width - 1]
+            for (x in tile.width until size) {
+                padded[rowStart + x] = edgePixel
             }
         }
+        val lastRowStart = (tile.height - 1) * size
+        for (y in tile.height until size) {
+            System.arraycopy(padded, lastRowStart, padded, y * size, size)
+        }
+
         return Bitmap.createBitmap(padded, size, size, Bitmap.Config.ARGB_8888)
     }
 }
