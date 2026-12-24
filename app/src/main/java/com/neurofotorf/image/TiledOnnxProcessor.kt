@@ -57,6 +57,7 @@ class TiledOnnxProcessor(
                 input.recycle()
             }
             try {
+                currentCoroutineContext().ensureActive()
                 requireExpectedSize(enhanced)
             } finally {
                 enhanced.recycle()
@@ -100,6 +101,7 @@ class TiledOnnxProcessor(
                 }
 
                 try {
+                    currentCoroutineContext().ensureActive()
                     requireExpectedSize(enhanced)
                     val validWidth = tile.width * modelScale
                     val validHeight = tile.height * modelScale
@@ -137,6 +139,7 @@ class TiledOnnxProcessor(
                 }
                 onProgress((index + 1f) / tiles.size)
             }
+            currentCoroutineContext().ensureActive()
             output
         } catch (error: Throwable) {
             output.recycle()
