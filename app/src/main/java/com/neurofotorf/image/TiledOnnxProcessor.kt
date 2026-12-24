@@ -222,6 +222,12 @@ private object KotlinFallback {
         val height = source.height
         val pixels = IntArray(width * height)
         source.getPixels(pixels, 0, width, 0, 0, width, height)
+        if (mode == EnhancementMode.DENOISE) {
+            val denoised = PixelEnhancer.process(
+                pixels, width, height, PixelEnhancementMode.DENOISE
+            )
+            return Bitmap.createBitmap(denoised, width, height, Bitmap.Config.ARGB_8888)
+        }
         val output = IntArray(pixels.size)
 
         for (y in 0 until height) {
@@ -259,12 +265,6 @@ private object KotlinFallback {
                 val adjustedRed: Int
                 val adjustedGreen: Int
                 val adjustedBlue: Int
-                if (mode == EnhancementMode.DENOISE) {
-                    val denoised = PixelEnhancer.process(
-                        pixels, width, height, PixelEnhancementMode.DENOISE
-                    )
-                    return Bitmap.createBitmap(denoised, width, height, Bitmap.Config.ARGB_8888)
-                }
                 when (mode) {
                     EnhancementMode.PORTRAIT -> {
                         adjustedRed = clamp(red * .75f + averageRed * .25f)
