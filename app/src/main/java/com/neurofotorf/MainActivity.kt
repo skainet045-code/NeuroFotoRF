@@ -30,7 +30,9 @@ import com.neurofotorf.model.ModelDownloader
 import com.neurofotorf.model.RealEsrganModel
 import com.neurofotorf.storage.PhotoStore
 import com.neurofotorf.ui.BeforeAfterSlider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -50,6 +52,7 @@ private fun NeuroFotoScreen() {
     var result by remember { mutableStateOf<Bitmap?>(null) }
     var progress by remember { mutableFloatStateOf(0f) }
     var busy by remember { mutableStateOf(false) }
+    var processingJob by remember { mutableStateOf<Job?>(null) }
     var modelBusy by remember { mutableStateOf(false) }
     var modelProgress by remember { mutableFloatStateOf(0f) }
     var modelInference by remember { mutableStateOf<OnnxTileInference?>(null) }
@@ -289,37 +292,57 @@ private fun NeuroFotoScreen() {
                 )
             }
 
-            Button(
-                enabled = original != null && !busy && !modelBusy,
-                onClick = {
-                    val source = original ?: return@Button
-                    val selectedInference = modelInference
-                    busy = true
-                    progress = 0f
-                    result?.recycle()
-                    result = null
-                    scope.launch {
-                        try {
-                            val processor = selectedInference?.let {
-                                // 128px input tiles keep peak activation memory lower on phones.
-                                TiledOnnxProcessor(inference = it, tileSize = 128, overlap = 8)
-                            } ?: TiledOnnxProcessor()
-                            result = processor.processToBitmap(source, mode) { progress = it }
-                            message = if (selectedInference != null) {
-                                "Готово · Real-ESRGAN x4 обработал фото локально"
-                            } else {
-                                "Готово · применён локальный фильтр (без AI-модели)"
-                            }
-                        } catch (error: Exception) {
-                            message = "Ошибка обработки: ${error.message}"
-                        } finally {
-                            busy = false
-                        }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(if (busy) "Обработка…" else "Улучшить фото")
+                Button(
+                    enabled = original != null && !busy && !modelBusy,
+                    onClick = {
+                        val source = original ?: return@Button
+                        val selectedInference = modelInference
+                        busy = true
+                        progress = 0f
+                        result?.recycle()
+                        result = null
+                        processingJob = scope.launch {
+                            try {
+                                val processor = selectedInference?.let {
+                                    // 128px input tiles keep peak activation memory lower on phones.
+                                    TiledOnnxProcessor(inference = it, tileSize = 128, overlap = 8)
+                                } ?: TiledOnnxProcessor()
+                                val processed = processor.processToBitmap(source, mode) {
+                                    progress = it
+                                }
+                                result?.recycle()
+                                result = processed
+                                message = if (selectedInference != null) {
+                                    "Готово · Real-ESRGAN x4 обработал фото локально"
+                                } else {
+                                    "Готово · применён локальный фильтр (без AI-модели)"
+                                }
+                            } catch (cancelled: CancellationException) {
+                                message = "Обработка отменена"
+                            } catch (error: Exception) {
+                                message = "Ошибка обработки: ${error.message}"
+                            } finally {
+                                processingJob = null
+                                busy = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(if (busy) "Обработка…" else "Улучшить фото")
+                }
+                if (busy) {
+                    OutlinedButton(
+                        onClick = { processingJob?.cancel() },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Отменить")
+                    }
+                }
             }
 
             if (busy) {
