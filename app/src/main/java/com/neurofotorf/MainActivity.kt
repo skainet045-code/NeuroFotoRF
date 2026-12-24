@@ -34,6 +34,7 @@ import com.neurofotorf.storage.PhotoStore
 import com.neurofotorf.ui.BeforeAfterSlider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
+import androidx.compose.runtime.livedata.observeAsState
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileOutputStream
@@ -41,7 +42,6 @@ import java.util.UUID
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
-import androidx.work.getWorkInfosForUniqueWorkFlow
 import androidx.work.workDataOf
 import kotlinx.coroutines.withContext
 
@@ -78,52 +78,52 @@ private fun NeuroFotoScreen() {
         }
     }
 
-    LaunchedEffect(context) {
-        WorkManager.getInstance(context)
-            .getWorkInfosForUniqueWorkFlow(PhotoEnhancementWorker.UNIQUE_WORK_NAME)
-            .collect { workInfos ->
-                val info = workInfos.lastOrNull() ?: return@collect
-                when (info.state) {
-                    androidx.work.WorkInfo.State.ENQUEUED,
-                    androidx.work.WorkInfo.State.BLOCKED,
-                    androidx.work.WorkInfo.State.RUNNING -> {
-                        busy = true
-                        progress = info.progress.getFloat(PhotoEnhancementWorker.KEY_PROGRESS, 0f)
-                        message = "Обработка продолжается в фоне…"
+    val workInfos by WorkManager.getInstance(context)
+        .getWorkInfosForUniqueWorkLiveData(PhotoEnhancementWorker.UNIQUE_WORK_NAME)
+        .observeAsState(emptyList())
+
+    LaunchedEffect(workInfos) {
+        val info = workInfos.lastOrNull() ?: return@LaunchedEffect
+        when (info.state) {
+            androidx.work.WorkInfo.State.ENQUEUED,
+            androidx.work.WorkInfo.State.BLOCKED,
+            androidx.work.WorkInfo.State.RUNNING -> {
+                busy = true
+                progress = info.progress.getFloat(PhotoEnhancementWorker.KEY_PROGRESS, 0f)
+                message = "Обработка продолжается в фоне…"
+            }
+            androidx.work.WorkInfo.State.SUCCEEDED -> {
+                busy = false
+                progress = 1f
+                if (handledTerminalWorkId != info.id) {
+                    handledTerminalWorkId = info.id
+                    val outputPath = info.outputData.getString(PhotoEnhancementWorker.KEY_OUTPUT_FILE)
+                    val processed = outputPath?.let {
+                        withContext(Dispatchers.IO) { BitmapFactory.decodeFile(it) }
                     }
-                    androidx.work.WorkInfo.State.SUCCEEDED -> {
-                        busy = false
-                        progress = 1f
-                        if (handledTerminalWorkId != info.id) {
-                            handledTerminalWorkId = info.id
-                            val outputPath = info.outputData.getString(PhotoEnhancementWorker.KEY_OUTPUT_FILE)
-                            val processed = outputPath?.let {
-                                withContext(Dispatchers.IO) { BitmapFactory.decodeFile(it) }
-                            }
-                            if (processed != null) {
-                                result = processed
-                                val usedAi = info.outputData.getBoolean(PhotoEnhancementWorker.KEY_USED_AI, false)
-                                message = if (usedAi) "Готово · Real-ESRGAN x4 · обработка завершена в фоне"
-                                else "Готово · локальная обработка завершена в фоне"
-                            } else {
-                                message = "Обработка завершена, но результат не удалось открыть."
-                            }
-                        }
-                    }
-                    androidx.work.WorkInfo.State.FAILED -> {
-                        busy = false
-                        if (handledTerminalWorkId != info.id) {
-                            handledTerminalWorkId = info.id
-                            message = "Ошибка обработки: " +
-                                (info.outputData.getString(PhotoEnhancementWorker.KEY_ERROR) ?: "неизвестная ошибка")
-                        }
-                    }
-                    androidx.work.WorkInfo.State.CANCELLED -> {
-                        busy = false
-                        message = "Обработка отменена"
+                    if (processed != null) {
+                        result = processed
+                        val usedAi = info.outputData.getBoolean(PhotoEnhancementWorker.KEY_USED_AI, false)
+                        message = if (usedAi) "Готово · Real-ESRGAN x4 · обработка завершена в фоне"
+                        else "Готово · локальная обработка завершена в фоне"
+                    } else {
+                        message = "Обработка завершена, но результат не удалось открыть."
                     }
                 }
             }
+            androidx.work.WorkInfo.State.FAILED -> {
+                busy = false
+                if (handledTerminalWorkId != info.id) {
+                    handledTerminalWorkId = info.id
+                    message = "Ошибка обработки: " +
+                        (info.outputData.getString(PhotoEnhancementWorker.KEY_ERROR) ?: "неизвестная ошибка")
+                }
+            }
+            androidx.work.WorkInfo.State.CANCELLED -> {
+                busy = false
+                message = "Обработка отменена"
+            }
+        }
     }
 
     val picker = rememberLauncherForActivityResult(
