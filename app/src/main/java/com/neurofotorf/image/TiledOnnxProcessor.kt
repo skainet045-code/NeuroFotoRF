@@ -179,11 +179,11 @@ private object FeatherBlend {
         source: Bitmap,
         overlap: Int,
         firstX: Boolean,
-        firstY: Boolean,
-        lastX: Boolean,
-        lastY: Boolean
+        firstY: Boolean
     ): Bitmap {
-        if (overlap == 0 || (firstX && firstY && lastX && lastY)) return source
+        // Tiles are drawn in row-major order. Fade only incoming left/top edges
+        // over already-opaque tiles; fading trailing edges leaves alpha holes.
+        if (overlap == 0 || (firstX && firstY)) return source
         val width = source.width
         val height = source.height
         val pixels = IntArray(width * height)
