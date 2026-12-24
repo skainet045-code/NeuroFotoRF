@@ -35,12 +35,14 @@ class ModelDownloaderTest {
         )
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun rejectsProtocolRelativeHttpRedirect() {
-        resolveHttpsRedirect(
+    @Test
+    fun protocolRelativeRedirectInheritsHttpsScheme() {
+        val result = resolveHttpsRedirect(
             URL("https://huggingface.co/model/file"),
-            "//insecure.example/model.onnx"
+            "//cdn.example/model.onnx"
         )
+        assertEquals("https", result.protocol)
+        assertEquals("cdn.example", result.host)
     }
 
     @Test(expected = IllegalArgumentException::class)
