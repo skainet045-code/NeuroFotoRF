@@ -1,6 +1,6 @@
 package com.neurofotorf.image
 
-enum class EnhancementMode {
+enum class PixelEnhancementMode {
     DETAIL,
     DENOISE,
     QUALITY
@@ -15,7 +15,7 @@ object PixelEnhancer {
         pixels: IntArray,
         width: Int,
         height: Int,
-        mode: EnhancementMode,
+        mode: PixelEnhancementMode,
         onProgress: (completedRows: Int, totalRows: Int) -> Unit = { _, _ -> },
         isCancelled: () -> Boolean = { false }
     ): IntArray {
