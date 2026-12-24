@@ -81,7 +81,7 @@ private fun NeuroFotoScreen() {
         WorkManager.getInstance(context)
             .getWorkInfosForUniqueWorkFlow(PhotoEnhancementWorker.UNIQUE_WORK_NAME)
             .collect { workInfos ->
-                val info = workInfos.firstOrNull() ?: return@collect
+                val info = workInfos.lastOrNull() ?: return@collect
                 when (info.state) {
                     androidx.work.WorkInfo.State.ENQUEUED,
                     androidx.work.WorkInfo.State.BLOCKED,
