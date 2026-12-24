@@ -13,16 +13,26 @@ import kotlinx.coroutines.withContext
 enum class EnhancementMode { PORTRAIT, SUPER_SHARP_X2, COLOR }
 fun interface TileInference { fun run(tile: Bitmap, mode: EnhancementMode): Bitmap }
 
-/** Processes fixed-size crops off the UI thread; memory use is bounded by the source, output and one tile. */
+/**
+ * Processes fixed-size model inputs off the UI thread. Edge tiles are padded by
+ * extending their last row/column, then clipped back to the source dimensions.
+ */
 class TiledOnnxProcessor(private val inference: TileInference?=null, private val tileSize:Int=256, private val overlap:Int=16) {
+    init {
+        require(tileSize > 0 && overlap >= 0 && overlap * 2 < tileSize)
+    }
+
     fun process(source:Bitmap,mode:EnhancementMode):Flow<Float> = flow {
         val tiles=TileGeometry.create(source.width,source.height,tileSize,overlap)
         emit(0f)
         tiles.forEachIndexed { i,t ->
             currentCoroutineContext().ensureActive()
-            val crop=Bitmap.createBitmap(source,t.left,t.top,t.width,t.height)
-            val result=try { inference?.run(crop,mode) ?: KotlinFallback.enhance(crop,mode) } finally { crop.recycle() }
-            result.recycle()
+            val input=createPaddedTile(source,t,tileSize)
+            val enhanced=try { inference?.run(input,mode) ?: KotlinFallback.enhance(input,mode) } finally { input.recycle() }
+            require(enhanced.width == tileSize && enhanced.height == tileSize) {
+                "Tile inference must return a ${tileSize}x${tileSize} bitmap"
+            }
+            enhanced.recycle()
             emit((i+1f)/tiles.size)
         }
     }.flowOn(Dispatchers.Default)
@@ -32,17 +42,44 @@ class TiledOnnxProcessor(private val inference: TileInference?=null, private val
         onProgress(0f)
         val out=Bitmap.createBitmap(source.width,source.height,Bitmap.Config.ARGB_8888)
         val canvas=Canvas(out); val paint=Paint(Paint.FILTER_BITMAP_FLAG)
-        tiles.forEachIndexed { i,t ->
-            currentCoroutineContext().ensureActive()
-            val crop=Bitmap.createBitmap(source,t.left,t.top,t.width,t.height)
-            val enhanced=try { inference?.run(crop,mode) ?: KotlinFallback.enhance(crop,mode) } finally { crop.recycle() }
-            val blended=FeatherBlend.apply(enhanced,overlap,t.left==0,t.top==0,t.right==source.width,t.bottom==source.height)
-            canvas.drawBitmap(blended,t.left.toFloat(),t.top.toFloat(),paint)
-            if(blended!==enhanced) blended.recycle()
-            enhanced.recycle()
-            onProgress((i+1f)/tiles.size)
+        try {
+            tiles.forEachIndexed { i,t ->
+                currentCoroutineContext().ensureActive()
+                val input=createPaddedTile(source,t,tileSize)
+                val enhanced=try { inference?.run(input,mode) ?: KotlinFallback.enhance(input,mode) } finally { input.recycle() }
+                try {
+                    require(enhanced.width == tileSize && enhanced.height == tileSize) {
+                        "Tile inference must return a ${tileSize}x${tileSize} bitmap"
+                    }
+                    val clipped=if(t.width==tileSize && t.height==tileSize) enhanced
+                        else Bitmap.createBitmap(enhanced,0,0,t.width,t.height)
+                    try {
+                        val blended=FeatherBlend.apply(clipped,overlap,t.left==0,t.top==0,t.right==source.width,t.bottom==source.height)
+                        try { canvas.drawBitmap(blended,t.left.toFloat(),t.top.toFloat(),paint) }
+                        finally { if(blended!==clipped) blended.recycle() }
+                    } finally { if(clipped!==enhanced) clipped.recycle() }
+                } finally { enhanced.recycle() }
+                onProgress((i+1f)/tiles.size)
+            }
+            out
+        } catch (error: Throwable) {
+            out.recycle()
+            throw error
         }
-        out
+    }
+
+    private fun createPaddedTile(source:Bitmap,tile:Tile,size:Int):Bitmap {
+        val sourcePixels=IntArray(tile.width*tile.height)
+        source.getPixels(sourcePixels,0,tile.width,tile.left,tile.top,tile.width,tile.height)
+        val padded=IntArray(size*size)
+        for(y in 0 until size) {
+            val sy=minOf(y,tile.height-1)
+            for(x in 0 until size) {
+                val sx=minOf(x,tile.width-1)
+                padded[y*size+x]=sourcePixels[sy*tile.width+sx]
+            }
+        }
+        return Bitmap.createBitmap(padded,size,size,Bitmap.Config.ARGB_8888)
     }
 }
 private object FeatherBlend {
