@@ -6,47 +6,68 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
+import java.io.File
 
 object PhotoDecoder {
     /**
-     * Bounds decoded dimensions to limit peak memory on high-resolution camera images.
-     * Applies all EXIF orientations, including mirrored orientations common in phone photos.
+     * Copies the selected content URI to a temporary cache file first. Some gallery/cloud
+     * providers expose streams that cannot be reliably reopened; decoding a single cached
+     * copy makes bounds, EXIF and bitmap reads consistent without holding the whole photo
+     * in memory. The temporary file is always removed.
      */
-    fun decode(resolver: ContentResolver, uri: Uri, maxDimension: Int = 4096): Bitmap? {
+    fun decode(
+        resolver: ContentResolver,
+        uri: Uri,
+        cacheDir: File,
+        maxDimension: Int = 4096
+    ): Bitmap? {
         require(maxDimension > 0) { "maxDimension must be positive" }
-
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-
-        var sample = 1
-        while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > maxDimension) {
-            if (sample > (1 shl 29)) break
-            sample *= 2
+        if (!cacheDir.exists() && !cacheDir.mkdirs()) {
+            throw IllegalStateException("Не удалось создать временную папку")
         }
 
-        val orientation = resolver.openInputStream(uri)?.use {
-            ExifInterface(it).getAttributeInt(
-                ExifInterface.TAG_ORIENTATION,
-                ExifInterface.ORIENTATION_NORMAL
-            )
-        } ?: ExifInterface.ORIENTATION_NORMAL
+        val tempFile = File.createTempFile("neurofoto-photo-", ".img", cacheDir)
+        try {
+            val copied = resolver.openInputStream(uri)?.use { input ->
+                tempFile.outputStream().buffered().use { output -> input.copyTo(output) }
+            } ?: return null
+            if (copied <= 0L || !tempFile.isFile || tempFile.length() <= 0L) return null
 
-        val bitmap = resolver.openInputStream(uri)?.use { input ->
-            BitmapFactory.decodeStream(input, null, BitmapFactory.Options().apply {
-                inSampleSize = sample
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            })
-        } ?: return null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(tempFile.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
-        val matrix = orientationMatrix(orientation) ?: return bitmap
-        return try {
-            Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true).also {
-                if (it !== bitmap) bitmap.recycle()
+            var sample = 1
+            while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > maxDimension) {
+                sample *= 2
             }
-        } catch (error: Throwable) {
-            bitmap.recycle()
-            throw error
+
+            val orientation = runCatching {
+                ExifInterface(tempFile.absolutePath).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+
+            val bitmap = BitmapFactory.decodeFile(
+                tempFile.absolutePath,
+                BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+            ) ?: return null
+
+            val matrix = orientationMatrix(orientation) ?: return bitmap
+            return try {
+                Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true).also {
+                    if (it !== bitmap) bitmap.recycle()
+                }
+            } catch (error: Throwable) {
+                bitmap.recycle()
+                throw error
+            }
+        } finally {
+            tempFile.delete()
         }
     }
 
