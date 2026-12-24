@@ -285,6 +285,11 @@ private fun NeuroFotoScreen() {
                             EnhancementMode.COLOR,
                             "Яркие цвета",
                             "Усиление насыщенности без изменения оттенка."
+                        ),
+                        Triple(
+                            EnhancementMode.DENOISE,
+                            "Убрать шум",
+                            "Снижает зернистость и цветовой шум, стараясь сохранить границы объектов."
                         )
                     ).forEach { (value, label, description) ->
                         Row(
