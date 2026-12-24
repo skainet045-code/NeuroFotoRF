@@ -156,7 +156,7 @@ private fun NeuroFotoScreen() {
                     if (decoded == null) {
                         message = "Не удалось прочитать фото. Попробуйте выбрать JPEG или PNG."
                     } else {
-                                                                        original = decoded
+                        original = decoded
                         result = null
                         message = "Фото загружено — теперь нажмите «Улучшить фото»"
                     }
@@ -445,12 +445,28 @@ private fun NeuroFotoScreen() {
                                     )
                                     .addTag(PhotoEnhancementWorker.UNIQUE_WORK_NAME)
                                     .build()
-                                WorkManager.getInstance(context).enqueueUniqueWork(
+                                val workManager = WorkManager.getInstance(context)
+                                val enqueueOperation = workManager.enqueueUniqueWork(
                                     PhotoEnhancementWorker.UNIQUE_WORK_NAME,
                                     ExistingWorkPolicy.KEEP,
                                     request
                                 )
-                                message = "Обработка запущена. Можно свернуть приложение — задача продолжится в фоне."
+                                // KEEP can ignore a newly submitted request when another
+                                // job is active. Verify that this request was actually accepted
+                                // so its temporary input file is not left orphaned.
+                                val accepted = withContext(Dispatchers.IO) {
+                                    enqueueOperation.result.get()
+                                    workManager.getWorkInfosForUniqueWork(
+                                        PhotoEnhancementWorker.UNIQUE_WORK_NAME
+                                    ).get().any { it.id == request.id }
+                                }
+                                if (accepted) {
+                                    message = "Обработка запущена. Можно свернуть приложение — задача продолжится в фоне."
+                                } else {
+                                    inputFile.delete()
+                                    busy = false
+                                    message = "Другая фотография уже обрабатывается. Дождитесь её завершения."
+                                }
                             } catch (error: Exception) {
                                 inputFile?.delete()
                                 busy = false
