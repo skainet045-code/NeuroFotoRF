@@ -29,9 +29,9 @@ class PixelEnhancerTest {
     @Test
     fun reportsProgressForEveryCompletedRow() {
         val progress = mutableListOf<Pair<Int, Int>>()
-        PixelEnhancer.process(intArrayOf(-1, -1, -1, -1), 2, 2, PixelEnhancementMode.DENOISE) { done, total ->
+        PixelEnhancer.process(intArrayOf(-1, -1, -1, -1), 2, 2, PixelEnhancementMode.DENOISE, onProgress = { done, total ->
             progress += done to total
-        }
+        })
         assertEquals(listOf(1 to 2, 2 to 2), progress)
     }
 
