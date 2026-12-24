@@ -21,6 +21,8 @@ class OnnxTileInference(
         require(scaleFactor > 0) { "Model scale factor must be positive" }
     }
 
+    override fun close() = session.close()
+
     override fun run(tile: Bitmap, mode: EnhancementMode): Bitmap {
         val width = tile.width
         val height = tile.height
