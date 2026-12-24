@@ -27,19 +27,10 @@ class ModelDownloader(
         val target = File(directory, fileName)
         val temporary = File(directory, "$fileName.download")
         val coroutineContext = currentCoroutineContext()
-        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 15_000
-            readTimeout = 30_000
-            requestMethod = "GET"
-            // Hugging Face model links redirect to a signed HTTPS object URL.
-            instanceFollowRedirects = true
-        }
+        var connection: HttpURLConnection? = null
 
         try {
-            connection.connect()
-            require(connection.url.protocol.equals("https", ignoreCase = true)) {
-                "Model download redirects must remain on HTTPS"
-            }
+            connection = openHttpsConnection(URL(url))
             require(connection.responseCode == HttpURLConnection.HTTP_OK) {
                 "Model server returned HTTP ${connection.responseCode}"
             }
@@ -76,7 +67,44 @@ class ModelDownloader(
             temporary.delete()
             throw error
         } finally {
-            connection.disconnect()
+            connection?.disconnect()
         }
     }.flowOn(Dispatchers.IO)
+
+    private fun openHttpsConnection(initialUrl: URL): HttpURLConnection {
+        var currentUrl = initialUrl
+        repeat(MAX_REDIRECTS + 1) { redirectCount ->
+            require(currentUrl.protocol.equals("https", ignoreCase = true)) {
+                "Model download redirects must remain on HTTPS"
+            }
+            val current = (currentUrl.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 15_000
+                readTimeout = 30_000
+                requestMethod = "GET"
+                instanceFollowRedirects = false
+            }
+            val status = current.responseCode
+            if (status in REDIRECT_CODES) {
+                val location = current.getHeaderField("Location")
+                current.disconnect()
+                require(!location.isNullOrBlank()) { "Redirect response did not include a Location header" }
+                require(redirectCount < MAX_REDIRECTS) { "Too many model download redirects" }
+                currentUrl = URL(currentUrl, location)
+            } else {
+                return current
+            }
+        }
+        error("Too many model download redirects")
+    }
+
+    private companion object {
+        const val MAX_REDIRECTS = 5
+        val REDIRECT_CODES = setOf(
+            HttpURLConnection.HTTP_MOVED_PERM,
+            HttpURLConnection.HTTP_MOVED_TEMP,
+            HttpURLConnection.HTTP_SEE_OTHER,
+            307,
+            308
+        )
+    }
 }
