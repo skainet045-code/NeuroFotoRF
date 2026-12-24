@@ -22,8 +22,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
-      - name: Build debug APK
-        run: gradle assembleDebug
+      - name: Build debug and release packages
+        run: gradle assembleDebug assembleRelease bundleRelease
       - name: Run unit tests
         run: gradle testDebugUnitTest
       - name: Run lint
@@ -38,9 +38,18 @@ jobs:
           name: NeuroFotoRF-source
           path: NeuroFotoRF-source.zip
           retention-days: 30
-      - name: Upload APK
+      - name: Upload debug APK
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: neurofotorf-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+      - name: Upload RuStore release packages
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: neurofotorf-rustore-release-unsigned
+          path: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
