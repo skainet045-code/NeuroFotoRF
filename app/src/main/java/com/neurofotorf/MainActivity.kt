@@ -52,6 +52,7 @@ private fun NeuroFotoScreen() {
     var result by remember { mutableStateOf<Bitmap?>(null) }
     var progress by remember { mutableFloatStateOf(0f) }
     var busy by remember { mutableStateOf(false) }
+    var loadingPhoto by remember { mutableStateOf(false) }
     var processingJob by remember { mutableStateOf<Job?>(null) }
     var modelBusy by remember { mutableStateOf(false) }
     var modelProgress by remember { mutableFloatStateOf(0f) }
@@ -86,18 +87,31 @@ private fun NeuroFotoScreen() {
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
-        if (uri != null) scope.launch {
-            val decoded = withContext(Dispatchers.IO) {
-                PhotoDecoder.decode(context.contentResolver, uri)
-            }
-            original?.recycle()
-            result?.recycle()
-            original = decoded
-            result = null
-            message = if (decoded == null) {
-                "Не удалось открыть изображение"
-            } else {
-                "Фото готово к обработке"
+        if (uri == null) {
+            loadingPhoto = false
+            message = "Выбор фотографии отменён"
+        } else {
+            loadingPhoto = true
+            message = "Открываем фотографию…"
+            scope.launch {
+                try {
+                    val decoded = withContext(Dispatchers.IO) {
+                        PhotoDecoder.decode(context.contentResolver, uri)
+                    }
+                    if (decoded == null) {
+                        message = "Не удалось прочитать фото. Попробуйте выбрать JPEG или PNG."
+                    } else {
+                        original?.recycle()
+                        result?.recycle()
+                        original = decoded
+                        result = null
+                        message = "Фото загружено — теперь нажмите «Улучшить фото»"
+                    }
+                } catch (error: Exception) {
+                    message = "Ошибка открытия фото: ${error.localizedMessage ?: error.javaClass.simpleName}"
+                } finally {
+                    loadingPhoto = false
+                }
             }
         }
     }
@@ -161,8 +175,9 @@ private fun NeuroFotoScreen() {
                     }
 
                     Button(
-                        enabled = !busy && !modelBusy,
+                        enabled = !busy && !modelBusy && !loadingPhoto,
                         onClick = {
+                            message = "Выберите фотографию в галерее…"
                             picker.launch(
                                 PickVisualMediaRequest(
                                     ActivityResultContracts.PickVisualMedia.ImageOnly
@@ -171,7 +186,7 @@ private fun NeuroFotoScreen() {
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Выбрать фотографию")
+                        Text(if (loadingPhoto) "Загружаем фото…" else "Выбрать фотографию")
                     }
 
                     TextButton(
