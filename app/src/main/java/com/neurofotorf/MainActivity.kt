@@ -10,6 +10,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -132,7 +134,8 @@ private fun NeuroFotoScreen() {
                 .background(backgroundColor)
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(18.dp),
+                .padding(18.dp)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text("НейроФото", style = MaterialTheme.typography.headlineMedium, color = Color.White)
@@ -399,7 +402,7 @@ private fun NeuroFotoScreen() {
                 }
             }
 
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(4.dp))
             Text(
                 "Без рекламы · Без аккаунта · Фото не отправляются на сервер",
                 color = Color(0xFF697386),
