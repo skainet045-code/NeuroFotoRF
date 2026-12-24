@@ -74,7 +74,7 @@ private fun NeuroFotoScreen() {
     LaunchedEffect(context) {
         modelAvailable = ModelCatalog.file(context).isFile
         if (modelAvailable) {
-            modelMessage = "Модель Real-ESRGAN x4 сохранена и проверена. Локальные фильтры работают отдельно."
+            modelMessage = "Модель Real-ESRGAN x4 готова: каждый режим сначала выполняет нейросетевое увеличение, затем применяет выбранную настройку."
         }
     }
 
@@ -282,7 +282,7 @@ private fun NeuroFotoScreen() {
                         Triple(
                             EnhancementMode.SUPER_SHARP_X2,
                             "Детализация",
-                            "Усиление контуров и мелких деталей; без AI не увеличивает разрешение."
+                            "Нейросетевое увеличение x4 с более сильным акцентом на резкость."
                         ),
                         Triple(
                             EnhancementMode.COLOR,
@@ -292,17 +292,17 @@ private fun NeuroFotoScreen() {
                         Triple(
                             EnhancementMode.DENOISE,
                             "Убрать шум",
-                            "Снижает зернистость и цветовой шум, стараясь сохранить границы объектов."
+                            "Сначала AI-увеличение x4, затем подавление шума с сохранением границ."
                         ),
                         Triple(
                             EnhancementMode.DETAIL,
                             "Микродетали",
-                            "Подчёркивает мелкие границы и текстуры без увеличения разрешения."
+                            "AI-увеличение x4 с дополнительным подчёркиванием микродеталей."
                         ),
                         Triple(
                             EnhancementMode.QUALITY,
                             "Тон и контраст",
-                            "Аккуратно усиливает контраст и насыщенность снимка."
+                            "AI-увеличение x4 с мягкой коррекцией тона и контраста."
                         )
                     ).forEach { (value, label, description) ->
                         Row(
