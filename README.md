@@ -1,20 +1,13 @@
-# NeuroFotoRF
+# NeuroFotoRF — НейроФото: Улучшение и Реставрация
 
-Offline-first Android photo enhancement app built with Kotlin and Jetpack Compose.
-
-## Project status
-
-The initial Android shell, system Photo Picker, tile geometry, and a dependency-free Kotlin CPU fallback are in the repository. The fallback exposes three modes (detail sharpening, edge-aware smoothing, and contrast/color enhancement), row progress, and cancellation. It is a conventional image-processing fallback, not an AI model.
-
-ONNX inference will be enabled only after a compatible model and its preprocessing/postprocessing contract are verified.
-
-## Requirements
-
-- Android Studio with JDK 21
-- Android SDK 35
-- Gradle 8.10.2 or compatible (the repository currently uses the Gradle installed by CI; a wrapper is not checked in yet)
+Offline-first Android app built with Kotlin 2.1, Jetpack Compose Material 3, and ONNX Runtime Android. No C++/NDK code is used.
 
 ## Build
+
+- JDK 21
+- Android SDK 35
+- Gradle 8.10.2
+- minSdk 26 / targetSdk 35
 
 ```bash
 gradle assembleDebug
@@ -22,13 +15,27 @@ gradle testDebugUnitTest
 gradle lintDebug
 ```
 
+GitHub Actions runs all three checks on pushes and pull requests. After a successful main-branch run it publishes a source ZIP and debug APK as workflow artifacts.
+
+## Implemented
+
+- System Photo Picker and EXIF-aware, sampled image decoding.
+- Three local Kotlin enhancement modes: portrait smoothing, detail sharpening and color enhancement.
+- 256px tile geometry with 16px overlap, cancellation checks, progress callbacks and feathered tile compositing.
+- ONNX Runtime adapter for RGB NCHW float models.
+- MediaStore save to Pictures/NeuroFoto and FileProvider share flow.
+- Before/After comparison slider with haptic feedback.
+- Private model directory downloader with HTTPS-only URLs and mandatory SHA-256 verification.
+- OLED dark Compose UI and privacy policy.
+
+## Important model integration note
+
+No ONNX model binary or model URL is bundled. ONNX models have different input/output tensor names, normalization, shape and licensing. Configure a verified model and matching inference adapter contract before advertising AI restoration. Until then the app uses its Kotlin fallback and works offline. The downloader is an explicit utility and does not run automatically.
+
 ## Privacy
 
-Photo processing is intended to run locally on the device. The app does not upload selected images. See [PRIVACY.md](PRIVACY.md).
+Photos are processed locally and are not uploaded. Network access is reserved for an explicitly initiated model download. See [docs/privacy-policy.md](docs/privacy-policy.md).
 
-## Current limitations
+## Current demo limitation
 
-- The Kotlin pixel engine is implemented and unit-tested, but is not yet connected to the photo-picker UI or Bitmap decoding.
-- No ONNX model is bundled yet. The app must not describe Kotlin fallback output as AI restoration.
-- Model download is deliberately not configured until a model license, checksum, input tensor layout, normalization, and output contract are established.
-- Tiled blending, EXIF orientation, preview/comparison, save/share, and device-level performance validation remain to be implemented.
+The in-app demo is generated locally as a sample illustration rather than a licensed photographic asset. It is not a pretrained AI restoration example.
