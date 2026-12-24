@@ -7,7 +7,7 @@ import java.io.File
 object ModelCatalog {
     const val FILE_NAME = "realesrgan-x4plus.onnx"
     const val DOWNLOAD_URL =
-        "https://huggingface.co/skillsafe-ai/realesrgan-x4plus/resolve/main/model.onnx"
+        "https://huggingface.co/skillsafe-ai/realesrgan-x4plus/resolve/107475e49b7d46412cc966481efccc3500955801/model.onnx"
     const val SHA256 =
         "4851ec156207d271f5328605d0582eeb851e656227da8aca093ced9e60789291"
     const val INPUT_NAME = "input"
