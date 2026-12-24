@@ -4,13 +4,15 @@ Offline-first Android photo enhancement app built with Kotlin and Jetpack Compos
 
 ## Project status
 
-This repository is being initialized. The first milestone is a buildable Android application with a privacy-preserving image pipeline and a deterministic Kotlin fallback. ONNX model inference will be enabled only after a compatible model and its preprocessing/postprocessing contract are verified.
+The initial Android shell, system Photo Picker, tile geometry, and a dependency-free Kotlin CPU fallback are in the repository. The fallback exposes three modes (detail sharpening, edge-aware smoothing, and contrast/color enhancement), row progress, and cancellation. It is a conventional image-processing fallback, not an AI model.
+
+ONNX inference will be enabled only after a compatible model and its preprocessing/postprocessing contract are verified.
 
 ## Requirements
 
 - Android Studio with JDK 21
 - Android SDK 35
-- Gradle wrapper (Gradle 8.10.2)
+- Gradle 8.10.2 or compatible (the repository currently uses the Gradle installed by CI; a wrapper is not checked in yet)
 
 ## Build
 
@@ -26,6 +28,7 @@ Photo processing is intended to run locally on the device. The app does not uplo
 
 ## Current limitations
 
+- The Kotlin pixel engine is implemented and unit-tested, but is not yet connected to the photo-picker UI or Bitmap decoding.
 - No ONNX model is bundled yet. The app must not describe Kotlin fallback output as AI restoration.
 - Model download is deliberately not configured until a model license, checksum, input tensor layout, normalization, and output contract are established.
-- Device-level performance and large-image memory behavior require validation on physical devices.
+- Tiled blending, EXIF orientation, preview/comparison, save/share, and device-level performance validation remain to be implemented.
