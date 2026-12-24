@@ -10,7 +10,7 @@ The app's first general-photo super-resolution candidate is **Real-ESRGAN x4plus
 - ONNX conversion/model card: https://huggingface.co/skillsafe-ai/realesrgan-x4plus
 - Model artifact: `model.onnx` (about 63.95 MB).
 - Download URL:
-  `https://huggingface.co/skillsafe-ai/realesrgan-x4plus/resolve/main/model.onnx`
+  `https://huggingface.co/skillsafe-ai/realesrgan-x4plus/resolve/107475e49b7d46412cc966481efccc3500955801/model.onnx`
 - SHA-256 recorded by the model card:
   `4851ec156207d271f5328605d0582eeb851e656227da8aca093ced9e60789291`
 - ONNX opset: 17.
