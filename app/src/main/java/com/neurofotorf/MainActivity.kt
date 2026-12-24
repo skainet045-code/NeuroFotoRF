@@ -201,74 +201,6 @@ private fun NeuroFotoScreen() {
             ) {
                 Column(
                     Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    Text("AI-модель Real-ESRGAN x4", color = Color.White,
-                        style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Загружается один раз (~64 МБ). После этого обработка работает локально.",
-                        color = Color(0xFF9AA3B2),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Button(
-                        enabled = !busy && !modelBusy && modelInference == null,
-                        onClick = {
-                            modelBusy = true
-                            modelProgress = 0f
-                            modelMessage = "Загружаем и проверяем файл модели…"
-                            scope.launch {
-                                try {
-                                    ModelDownloader(context).download(
-                                        ModelCatalog.DOWNLOAD_URL,
-                                        ModelCatalog.FILE_NAME,
-                                        ModelCatalog.SHA256
-                                    ).collect { fraction ->
-                                        modelProgress = fraction
-                                    }
-                                    val loaded = withContext(Dispatchers.IO) {
-                                        RealEsrganModel.open(context)
-                                    }
-                                    modelInference = loaded
-                                    modelMessage = "Real-ESRGAN x4 подключена и готова к работе."
-                                } catch (error: Exception) {
-                                    modelMessage = "Не удалось подключить модель: ${error.message}"
-                                } finally {
-                                    modelBusy = false
-                                }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            when {
-                                modelBusy -> "Подключаем модель…"
-                                modelInference != null -> "AI-модель подключена"
-                                else -> "Скачать AI-модель · ~64 МБ"
-                            }
-                        )
-                    }
-                    if (modelBusy && modelProgress > 0f) {
-                        LinearProgressIndicator(
-                            progress = { modelProgress },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    Text(
-                        modelMessage,
-                        color = if (modelInference != null) Color(0xFFB7E2C2)
-                        else Color(0xFF9AA3B2),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-
-            Card(
-                colors = CardDefaults.cardColors(containerColor = cardColor),
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
@@ -334,6 +266,74 @@ private fun NeuroFotoScreen() {
                             }
                         }
                     }
+                }
+            }
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = cardColor),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Text("AI-модель Real-ESRGAN x4", color = Color.White,
+                        style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Загружается один раз (~64 МБ). После этого обработка работает локально.",
+                        color = Color(0xFF9AA3B2),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Button(
+                        enabled = !busy && !modelBusy && modelInference == null,
+                        onClick = {
+                            modelBusy = true
+                            modelProgress = 0f
+                            modelMessage = "Загружаем и проверяем файл модели…"
+                            scope.launch {
+                                try {
+                                    ModelDownloader(context).download(
+                                        ModelCatalog.DOWNLOAD_URL,
+                                        ModelCatalog.FILE_NAME,
+                                        ModelCatalog.SHA256
+                                    ).collect { fraction ->
+                                        modelProgress = fraction
+                                    }
+                                    val loaded = withContext(Dispatchers.IO) {
+                                        RealEsrganModel.open(context)
+                                    }
+                                    modelInference = loaded
+                                    modelMessage = "Real-ESRGAN x4 подключена и готова к работе."
+                                } catch (error: Exception) {
+                                    modelMessage = "Не удалось подключить модель: ${error.message}"
+                                } finally {
+                                    modelBusy = false
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            when {
+                                modelBusy -> "Подключаем модель…"
+                                modelInference != null -> "AI-модель подключена"
+                                else -> "Скачать AI-модель · ~64 МБ"
+                            }
+                        )
+                    }
+                    if (modelBusy && modelProgress > 0f) {
+                        LinearProgressIndicator(
+                            progress = { modelProgress },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    Text(
+                        modelMessage,
+                        color = if (modelInference != null) Color(0xFFB7E2C2)
+                        else Color(0xFF9AA3B2),
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
 
