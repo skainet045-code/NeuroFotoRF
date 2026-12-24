@@ -23,12 +23,14 @@ but the FP32 artifact is preferred as the initial Android candidate.
 
 ## Integration status
 
-This is a researched candidate, **not yet an enabled app feature**. The ONNX
-binary is not committed to this repository and is not downloaded automatically.
-Before enabling it in the UI, the Android build must pass a real-device/model
-smoke test: create an ONNX Runtime session, verify tensor metadata, run a small
-input, check the x4 output dimensions and compare a sample output with the
-reference implementation.
+This is the pinned model used by the app's **optional, user-triggered download
+and activation flow**. The ONNX binary is not committed to this repository and
+is never downloaded automatically. The app verifies the SHA-256 before opening
+the session and checks tensor names, data types, rank and RGB channel count.
+
+A real-device/model smoke test is still required: run a small input on Android,
+check the x4 output dimensions, compare a sample output with the reference
+implementation and measure peak memory/runtime on representative phones.
 
 The app-side adapter currently uses RGB channel order, float values scaled to
 0..1, and clamps output values to 8-bit RGB. This preprocessing/output mapping
