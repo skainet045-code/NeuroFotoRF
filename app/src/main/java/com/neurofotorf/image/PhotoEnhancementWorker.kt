@@ -48,6 +48,7 @@ class PhotoEnhancementWorker(
         setForeground(createForegroundInfo(0))
         var source: Bitmap? = null
         var inference: OnnxTileInference? = null
+        var preserveInputForRetry = false
         return try {
             val decoded = withContext(Dispatchers.IO) {
                 BitmapFactory.decodeFile(inputFile.absolutePath)
@@ -112,6 +113,9 @@ class PhotoEnhancementWorker(
                 )
             )
         } catch (cancelled: CancellationException) {
+            // WorkManager may stop and reschedule this worker (for example after
+            // a system constraint change). Keep the durable input for its retry.
+            preserveInputForRetry = true
             throw cancelled
         } catch (error: Exception) {
             outputFile.delete()
@@ -121,7 +125,7 @@ class PhotoEnhancementWorker(
         } finally {
             source?.recycle()
             inference?.close()
-            inputFile.delete()
+            if (!preserveInputForRetry) inputFile.delete()
         }
     }
 
