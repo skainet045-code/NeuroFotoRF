@@ -10,5 +10,5 @@ class TiledOnnxProcessorTest {
         assertTrue(tiles.all{it.width in 1..256&&it.height in 1..256})
     }
     @Test fun smallImageProducesOneTile() { assertEquals(listOf(Tile(0,0,120,90)),TileGeometry.create(120,90)) }
-    @Test fun overlapStrideIs224() { assertEquals(listOf(0,224,448),TileGeometry.create(600,100).map{it.left}) }
+    @Test fun overlapStrideIs240() { assertEquals(listOf(0,240,480),TileGeometry.create(600,100).map{it.left}) }
 }
