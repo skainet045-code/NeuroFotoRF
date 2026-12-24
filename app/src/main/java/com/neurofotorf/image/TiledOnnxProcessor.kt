@@ -96,7 +96,8 @@ class TiledOnnxProcessor(
                 currentCoroutineContext().ensureActive()
                 val input = createPaddedTile(source, tile, tileSize)
                 val enhanced = try {
-                    inference?.run(input, mode) ?: KotlinFallback.enhance(input, mode)
+                    if (mode == EnhancementMode.DENOISE) KotlinFallback.enhance(input, mode)
+                    else inference?.run(input, mode) ?: KotlinFallback.enhance(input, mode)
                 } finally {
                     input.recycle()
                 }
