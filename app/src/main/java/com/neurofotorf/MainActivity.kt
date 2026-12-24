@@ -369,7 +369,7 @@ private fun NeuroFotoScreen() {
                     }
                     Text(
                         modelMessage,
-                        color = if (modelInference != null) Color(0xFFB7E2C2)
+                        color = if (modelAvailable) Color(0xFFB7E2C2)
                         else Color(0xFF9AA3B2),
                         style = MaterialTheme.typography.bodySmall
                     )
