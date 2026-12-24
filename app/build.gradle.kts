@@ -3,6 +3,14 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+val ruStoreKeystorePath = System.getenv("RUSTORE_KEYSTORE_PATH")
+val ruStoreKeystorePassword = System.getenv("RUSTORE_KEYSTORE_PASSWORD")
+val ruStoreKeyAlias = System.getenv("RUSTORE_KEY_ALIAS")
+val ruStoreKeyPassword = System.getenv("RUSTORE_KEY_PASSWORD")
+val hasRuStoreSigning = listOf(
+    ruStoreKeystorePath, ruStoreKeystorePassword, ruStoreKeyAlias, ruStoreKeyPassword
+).all { !it.isNullOrBlank() }
+
 android {
     namespace = "com.neurofotorf"
     compileSdk = 35
@@ -14,7 +22,23 @@ android {
         versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
-    buildTypes { release { isMinifyEnabled = false; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") } }
+    signingConfigs {
+        if (hasRuStoreSigning) {
+            create("ruStoreRelease") {
+                storeFile = file(ruStoreKeystorePath!!)
+                storePassword = ruStoreKeystorePassword
+                keyAlias = ruStoreKeyAlias
+                keyPassword = ruStoreKeyPassword
+            }
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (hasRuStoreSigning) signingConfig = signingConfigs.getByName("ruStoreRelease")
+        }
+    }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
