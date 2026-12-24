@@ -12,7 +12,6 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import com.neurofotorf.R
 import com.neurofotorf.model.ModelCatalog
 import com.neurofotorf.model.RealEsrganModel
 import java.io.File
@@ -50,9 +49,10 @@ class PhotoEnhancementWorker(
         var source: Bitmap? = null
         var inference: OnnxTileInference? = null
         try {
-            source = withContext(Dispatchers.IO) {
+            val decoded = withContext(Dispatchers.IO) {
                 BitmapFactory.decodeFile(inputFile.absolutePath)
             } ?: return Result.failure(workDataOf(KEY_ERROR to "Не удалось открыть фото"))
+            source = decoded
 
             val hasModel = ModelCatalog.file(applicationContext).isFile
             if (hasModel) {
@@ -67,7 +67,7 @@ class PhotoEnhancementWorker(
                 TiledOnnxProcessor()
             }
 
-            val enhanced = processor.processToBitmap(source, mode) { fraction ->
+            val enhanced = processor.processToBitmap(decoded, mode) { fraction ->
                 val percent = (fraction * 100f).toInt().coerceIn(0, 100)
                 // Persist progress for the UI; this callback is invoked once per tile.
                 runBlocking { setProgress(workDataOf(KEY_PROGRESS to fraction)) }
