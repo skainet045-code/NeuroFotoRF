@@ -83,13 +83,25 @@ private fun NeuroFotoScreen() {
         .observeAsState(emptyList())
 
     LaunchedEffect(workInfos) {
-        val info = workInfos.lastOrNull() ?: return@LaunchedEffect
+        val info = workInfos.firstOrNull {
+            it.state == androidx.work.WorkInfo.State.RUNNING ||
+                it.state == androidx.work.WorkInfo.State.ENQUEUED ||
+                it.state == androidx.work.WorkInfo.State.BLOCKED
+        } ?: workInfos.lastOrNull() ?: return@LaunchedEffect
         when (info.state) {
             androidx.work.WorkInfo.State.ENQUEUED,
             androidx.work.WorkInfo.State.BLOCKED,
             androidx.work.WorkInfo.State.RUNNING -> {
                 busy = true
                 progress = info.progress.getFloat(PhotoEnhancementWorker.KEY_PROGRESS, 0f)
+                if (original == null) {
+                    val inputPath = info.inputData.getString(PhotoEnhancementWorker.KEY_INPUT_FILE)
+                    val restored = inputPath?.let { path ->
+                        withContext(Dispatchers.IO) { BitmapFactory.decodeFile(path) }
+                    }
+                    if (original == null && restored != null) original = restored
+                    else restored?.recycle()
+                }
                 message = "Обработка продолжается в фоне…"
             }
             androidx.work.WorkInfo.State.SUCCEEDED -> {
@@ -416,7 +428,7 @@ private fun NeuroFotoScreen() {
                                     .build()
                                 WorkManager.getInstance(context).enqueueUniqueWork(
                                     PhotoEnhancementWorker.UNIQUE_WORK_NAME,
-                                    ExistingWorkPolicy.REPLACE,
+                                    ExistingWorkPolicy.KEEP,
                                     request
                                 )
                                 message = "Обработка запущена. Можно свернуть приложение — задача продолжится в фоне."
