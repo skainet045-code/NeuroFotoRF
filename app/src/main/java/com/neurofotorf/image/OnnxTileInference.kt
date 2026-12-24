@@ -103,29 +103,24 @@ class OnnxTileInference(
      * finishing adjustments, not separate neural models.
      */
     private fun applySelectedStyle(source: Bitmap, mode: EnhancementMode): Bitmap {
-        // Real-ESRGAN already performs restoration and detail reconstruction.
-        // Avoid an expensive second neighbourhood-filter pass for natural/sharp modes.
-        if (mode != EnhancementMode.COLOR) return source
-
+        val pixelMode = when (mode) {
+            EnhancementMode.PORTRAIT -> PixelEnhancementMode.NATURAL_SHARP
+            EnhancementMode.SUPER_SHARP_X2 -> PixelEnhancementMode.STRONG_SHARP
+            EnhancementMode.COLOR -> PixelEnhancementMode.VIBRANT
+            EnhancementMode.DENOISE -> PixelEnhancementMode.DENOISE
+            EnhancementMode.DETAIL -> PixelEnhancementMode.DETAIL
+            EnhancementMode.QUALITY -> PixelEnhancementMode.QUALITY
+        }
         val width = source.width
         val height = source.height
         val pixels = IntArray(width * height)
         source.getPixels(pixels, 0, width, 0, 0, width, height)
-        for (index in pixels.indices) {
-            val pixel = pixels[index]
-            val red = (pixel ushr 16) and 255
-            val green = (pixel ushr 8) and 255
-            val blue = pixel and 255
-            val luminance = .2126f * red + .7152f * green + .0722f * blue
-            val adjustedRed = (luminance + (red - luminance) * 1.16f).toInt().coerceIn(0, 255)
-            val adjustedGreen = (luminance + (green - luminance) * 1.16f).toInt().coerceIn(0, 255)
-            val adjustedBlue = (luminance + (blue - luminance) * 1.16f).toInt().coerceIn(0, 255)
-            pixels[index] = (pixel and 0xFF000000.toInt()) or
-                (adjustedRed shl 16) or (adjustedGreen shl 8) or adjustedBlue
-        }
-        return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888).also {
+        val adjusted = PixelEnhancer.process(pixels, width, height, pixelMode)
+        return try {
+            Bitmap.createBitmap(adjusted, width, height, Bitmap.Config.ARGB_8888)
+        } finally {
             source.recycle()
         }
+    }
 
-}
 }
