@@ -16,6 +16,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntSize
 @Composable
 fun BeforeAfterSlider(before:android.graphics.Bitmap,after:android.graphics.Bitmap,modifier:Modifier=Modifier) {
     var fraction by remember{mutableFloatStateOf(.5f)}; val haptic=LocalHapticFeedback.current
@@ -26,7 +27,7 @@ fun BeforeAfterSlider(before:android.graphics.Bitmap,after:android.graphics.Bitm
         Canvas(Modifier.fillMaxSize()) {
             val x=size.width*fraction
             drawContext.canvas.save(); drawContext.canvas.clipRect(0f,0f,x,size.height)
-            drawImage(before.asImageBitmap()); drawContext.canvas.restore()
+            drawImage(before.asImageBitmap(), dstSize=IntSize(size.width.toInt(),size.height.toInt())); drawContext.canvas.restore()
             drawLine(Color.White,Offset(x,0f),Offset(x,size.height),2.dp.toPx())
             drawCircle(Color.White,12.dp.toPx(),Offset(x,size.height/2))
         }
