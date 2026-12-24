@@ -52,14 +52,13 @@ class TiledOnnxProcessor(
 
     fun process(source: Bitmap, mode: EnhancementMode): Flow<Float> = flow {
         val tiles = TileGeometry.create(source.width, source.height, tileSize, overlap)
-        val outputScale = if (mode.usesLocalPixelFilter) 1 else modelScale
+        val outputScale = modelScale
         emit(0f)
         tiles.forEachIndexed { index, tile ->
             currentCoroutineContext().ensureActive()
             val input = createPaddedTile(source, tile, tileSize)
             val enhanced = try {
-                if (mode.usesLocalPixelFilter) KotlinFallback.enhance(input, mode)
-                    else inference?.run(input, mode) ?: KotlinFallback.enhance(input, mode)
+                inference?.run(input, mode) ?: KotlinFallback.enhance(input, mode)
             } finally {
                 input.recycle()
             }
@@ -103,8 +102,7 @@ class TiledOnnxProcessor(
                 currentCoroutineContext().ensureActive()
                 val input = createPaddedTile(source, tile, tileSize)
                 val enhanced = try {
-                    if (mode.usesLocalPixelFilter) KotlinFallback.enhance(input, mode)
-                    else inference?.run(input, mode) ?: KotlinFallback.enhance(input, mode)
+                    inference?.run(input, mode) ?: KotlinFallback.enhance(input, mode)
                 } finally {
                     input.recycle()
                 }
