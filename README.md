@@ -15,9 +15,9 @@ This repository is being initialized. The first milestone is a buildable Android
 ## Build
 
 ```bash
-./gradlew assembleDebug
-./gradlew testDebugUnitTest
-./gradlew lintDebug
+gradle assembleDebug
+gradle testDebugUnitTest
+gradle lintDebug
 ```
 
 ## Privacy
