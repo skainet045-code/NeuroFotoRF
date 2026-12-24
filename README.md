@@ -30,7 +30,7 @@ GitHub Actions runs all three checks on pushes and pull requests. After a succes
 
 ## Important model integration note
 
-No ONNX model binary or model URL is enabled in the app. A Real-ESRGAN x4plus ONNX candidate and its published tensor contract/checksum are documented in [docs/onnx-model-integration.md](docs/onnx-model-integration.md). The model still requires an end-to-end Android inference test before activation. Until then the app uses its Kotlin fallback and works offline. The downloader is an explicit utility and does not run automatically.
+The app has an optional, user-triggered Real-ESRGAN x4plus model download. It follows HTTPS redirects, limits the file size, verifies SHA-256, then creates an ONNX Runtime session only after checking tensor metadata. The model binary is not bundled and is never downloaded automatically. The end-to-end model path still needs a real-device smoke test; until the user downloads the model, the app uses its Kotlin fallback. See [docs/onnx-model-integration.md](docs/onnx-model-integration.md).
 
 ## Privacy
 
