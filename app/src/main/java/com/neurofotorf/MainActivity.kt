@@ -2,7 +2,6 @@ package com.neurofotorf
 
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -23,108 +22,388 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.neurofotorf.image.EnhancementMode
-import com.neurofotorf.image.TiledOnnxProcessor
+import com.neurofotorf.image.OnnxTileInference
 import com.neurofotorf.image.PhotoDecoder
+import com.neurofotorf.image.TiledOnnxProcessor
+import com.neurofotorf.model.ModelCatalog
+import com.neurofotorf.model.ModelDownloader
+import com.neurofotorf.model.RealEsrganModel
 import com.neurofotorf.storage.PhotoStore
 import com.neurofotorf.ui.BeforeAfterSlider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { NeuroFotoScreen() } }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { NeuroFotoScreen() }
+    }
 }
 
 @Composable
 private fun NeuroFotoScreen() {
-    val context= LocalContext.current
-    val scope= rememberCoroutineScope()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var original by remember { mutableStateOf<Bitmap?>(null) }
     var result by remember { mutableStateOf<Bitmap?>(null) }
     var progress by remember { mutableFloatStateOf(0f) }
     var busy by remember { mutableStateOf(false) }
+    var modelBusy by remember { mutableStateOf(false) }
+    var modelProgress by remember { mutableFloatStateOf(0f) }
+    var modelInference by remember { mutableStateOf<OnnxTileInference?>(null) }
+    var modelMessage by remember {
+        mutableStateOf("Необязательно: скачайте AI-модель для локального увеличения x4.")
+    }
     var message by remember { mutableStateOf("Фото остаётся на устройстве") }
     var mode by remember { mutableStateOf(EnhancementMode.PORTRAIT) }
-    val picker= rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri:Uri? ->
-        if(uri!=null) scope.launch {
-            val decoded=withContext(Dispatchers.IO) { PhotoDecoder.decode(context.contentResolver,uri) }
-            original?.recycle(); result?.recycle(); original=decoded; result=null
-            message=if(decoded==null) "Не удалось открыть изображение" else "Фото готово к обработке"
+
+    LaunchedEffect(context) {
+        if (ModelCatalog.file(context).isFile) {
+            modelBusy = true
+            modelMessage = "Найдена локальная модель, подключаем…"
+            try {
+                modelInference = withContext(Dispatchers.IO) {
+                    RealEsrganModel.open(context)
+                }
+                modelMessage = "Real-ESRGAN x4 подключена и готова к работе."
+            } catch (error: Exception) {
+                modelMessage = "Не удалось открыть сохранённую модель: ${error.message}"
+            } finally {
+                modelBusy = false
+            }
         }
     }
-    val bg=Color(0xFF090B0E); val card=Color(0xFF12161D); val accent=Color(0xFF9C8CFF)
-    MaterialTheme(colorScheme=darkColorScheme(primary=accent,background=bg,surface=card,onSurface=Color.White)) {
-        Column(Modifier.fillMaxSize().background(bg).statusBarsPadding().navigationBarsPadding().padding(18.dp), verticalArrangement=Arrangement.spacedBy(14.dp)) {
-            Text("НейроФото",style=MaterialTheme.typography.headlineMedium,color=Color.White)
-            Text("Улучшение и реставрация · офлайн",color=Color(0xFF9AA3B2))
-            Card(colors=CardDefaults.cardColors(containerColor=card),shape=RoundedCornerShape(22.dp),modifier=Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                    if(original!=null && result!=null) {
-                        BeforeAfterSlider(original!!,result!!,Modifier.fillMaxWidth().height(270.dp))
-                    } else if(original!=null) {
-                        androidx.compose.foundation.Image(original!!.asComposeImage(),null,Modifier.fillMaxWidth().height(250.dp),contentScale=androidx.compose.ui.layout.ContentScale.Fit)
+
+    DisposableEffect(modelInference) {
+        onDispose { modelInference?.close() }
+    }
+
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) scope.launch {
+            val decoded = withContext(Dispatchers.IO) {
+                PhotoDecoder.decode(context.contentResolver, uri)
+            }
+            original?.recycle()
+            result?.recycle()
+            original = decoded
+            result = null
+            message = if (decoded == null) {
+                "Не удалось открыть изображение"
+            } else {
+                "Фото готово к обработке"
+            }
+        }
+    }
+
+    val backgroundColor = Color(0xFF090B0E)
+    val cardColor = Color(0xFF12161D)
+    val accent = Color(0xFF9C8CFF)
+
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = accent,
+            background = backgroundColor,
+            surface = cardColor,
+            onSurface = Color.White
+        )
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(backgroundColor)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text("НейроФото", style = MaterialTheme.typography.headlineMedium, color = Color.White)
+            Text("Улучшение и реставрация · офлайн", color = Color(0xFF9AA3B2))
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = cardColor),
+                shape = RoundedCornerShape(22.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (original != null && result != null) {
+                        BeforeAfterSlider(
+                            original!!,
+                            result!!,
+                            Modifier.fillMaxWidth().height(270.dp)
+                        )
+                    } else if (original != null) {
+                        androidx.compose.foundation.Image(
+                            original!!.asImageBitmap(),
+                            null,
+                            Modifier.fillMaxWidth().height(250.dp),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                        )
                     } else {
-                        Box(Modifier.fillMaxWidth().height(190.dp),contentAlignment=Alignment.Center) {
-                            Text("Выберите снимок для реставрации",color=Color(0xFF9AA3B2))
+                        Box(
+                            Modifier.fillMaxWidth().height(190.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "Выберите снимок для реставрации",
+                                color = Color(0xFF9AA3B2)
+                            )
                         }
                     }
-                    Button(enabled=!busy,onClick={picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))},modifier=Modifier.fillMaxWidth()) { Text("Выбрать фотографию") }
-                    TextButton(enabled=!busy,onClick={
-                        original?.recycle(); result?.recycle()
-                        original=demoBitmap(); result=null; message="Демо-снимок загружен"
-                    },modifier=Modifier.align(Alignment.CenterHorizontally)) { Text("Открыть демо-пример") }
-                }
-            }
-            Text("Режим улучшения",style=MaterialTheme.typography.titleMedium,color=Color.White)
-            listOf(EnhancementMode.PORTRAIT to "Чёткость и портрет", EnhancementMode.SUPER_SHARP_X2 to "Супер-резкость ×2", EnhancementMode.COLOR to "Оживление цвета").forEach { (value,label) ->
-                Row(Modifier.fillMaxWidth().background(card,RoundedCornerShape(14.dp)).padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
-                    RadioButton(selected=mode==value,onClick={mode=value},enabled=!busy)
-                    Text(label,color=Color.White)
-                }
-            }
-            Button(enabled=original!=null&&!busy,onClick={
-                val source=original ?: return@Button
-                busy=true; progress=0f; result?.recycle(); result=null
-                scope.launch {
-                    try {
-                        result=TiledOnnxProcessor().processToBitmap(source,mode) { progress=it }
-                        message="Готово · обработка выполнена локально"
-                    } catch(e:Exception) { message="Ошибка обработки: ${e.message}" }
-                    finally { busy=false }
-                }
-            },modifier=Modifier.fillMaxWidth()) { Text(if(busy) "Обработка…" else "Улучшить фото") }
-            if(busy) LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth())
-            Text(message,color=Color(0xFF9AA3B2),style=MaterialTheme.typography.bodySmall)
-            Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(enabled=result!=null,onClick={ result?.let { PhotoStore.save(context,it); message="Сохранено в Pictures/NeuroFoto" } },modifier=Modifier.weight(1f)) { Text("Сохранить") }
-                OutlinedButton(enabled=result!=null,onClick={
-                    result?.let {
-                        val file=PhotoStore.shareFile(context,it)
-                        val uri=FileProvider.getUriForFile(context,"com.neurofotorf.fileprovider",file)
-                        val send=Intent(Intent.ACTION_SEND).apply { type="image/jpeg"; putExtra(Intent.EXTRA_STREAM,uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-                        context.startActivity(Intent.createChooser(send,"Поделиться фото"))
+
+                    Button(
+                        enabled = !busy && !modelBusy,
+                        onClick = {
+                            picker.launch(
+                                PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageOnly
+                                )
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Выбрать фотографию")
                     }
-                },modifier=Modifier.weight(1f)) { Text("Поделиться") }
+
+                    TextButton(
+                        enabled = !busy && !modelBusy,
+                        onClick = {
+                            original?.recycle()
+                            result?.recycle()
+                            original = demoBitmap()
+                            result = null
+                            message = "Демо-снимок загружен"
+                        },
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    ) {
+                        Text("Открыть демо-пример")
+                    }
+                }
             }
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = cardColor),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Text("AI-модель Real-ESRGAN x4", color = Color.White,
+                        style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Загружается один раз (~64 МБ). После этого обработка работает локально.",
+                        color = Color(0xFF9AA3B2),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Button(
+                        enabled = !busy && !modelBusy && modelInference == null,
+                        onClick = {
+                            modelBusy = true
+                            modelProgress = 0f
+                            modelMessage = "Загружаем и проверяем файл модели…"
+                            scope.launch {
+                                try {
+                                    ModelDownloader(context).download(
+                                        ModelCatalog.DOWNLOAD_URL,
+                                        ModelCatalog.FILE_NAME,
+                                        ModelCatalog.SHA256
+                                    ).collect { fraction ->
+                                        modelProgress = fraction
+                                    }
+                                    val loaded = withContext(Dispatchers.IO) {
+                                        RealEsrganModel.open(context)
+                                    }
+                                    modelInference = loaded
+                                    modelMessage = "Real-ESRGAN x4 подключена и готова к работе."
+                                } catch (error: Exception) {
+                                    modelMessage = "Не удалось подключить модель: ${error.message}"
+                                } finally {
+                                    modelBusy = false
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            when {
+                                modelBusy -> "Подключаем модель…"
+                                modelInference != null -> "AI-модель подключена"
+                                else -> "Скачать AI-модель · ~64 МБ"
+                            }
+                        )
+                    }
+                    if (modelBusy && modelProgress > 0f) {
+                        LinearProgressIndicator(
+                            progress = { modelProgress },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    Text(
+                        modelMessage,
+                        color = if (modelInference != null) Color(0xFFB7E2C2)
+                        else Color(0xFF9AA3B2),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+
+            if (modelInference == null) {
+                Text(
+                    "Режим улучшения",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White
+                )
+                listOf(
+                    EnhancementMode.PORTRAIT to "Чёткость и портрет",
+                    EnhancementMode.SUPER_SHARP_X2 to "Супер-резкость ×2",
+                    EnhancementMode.COLOR to "Оживление цвета"
+                ).forEach { (value, label) ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(cardColor, RoundedCornerShape(14.dp))
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = mode == value,
+                            onClick = { mode = value },
+                            enabled = !busy && !modelBusy
+                        )
+                        Text(label, color = Color.White)
+                    }
+                }
+            } else {
+                Text(
+                    "AI-режим: Real-ESRGAN x4",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White
+                )
+            }
+
+            Button(
+                enabled = original != null && !busy && !modelBusy,
+                onClick = {
+                    val source = original ?: return@Button
+                    val selectedInference = modelInference
+                    busy = true
+                    progress = 0f
+                    result?.recycle()
+                    result = null
+                    scope.launch {
+                        try {
+                            val processor = selectedInference?.let {
+                                // 128px input tiles keep peak activation memory lower on phones.
+                                TiledOnnxProcessor(inference = it, tileSize = 128, overlap = 8)
+                            } ?: TiledOnnxProcessor()
+                            result = processor.processToBitmap(source, mode) { progress = it }
+                            message = if (selectedInference != null) {
+                                "Готово · Real-ESRGAN x4 обработал фото локально"
+                            } else {
+                                "Готово · применён локальный фильтр (без AI-модели)"
+                            }
+                        } catch (error: Exception) {
+                            message = "Ошибка обработки: ${error.message}"
+                        } finally {
+                            busy = false
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (busy) "Обработка…" else "Улучшить фото")
+            }
+
+            if (busy) {
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            Text(message, color = Color(0xFF9AA3B2), style = MaterialTheme.typography.bodySmall)
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    enabled = result != null,
+                    onClick = {
+                        result?.let {
+                            PhotoStore.save(context, it)
+                            message = "Сохранено в Pictures/NeuroFoto"
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Сохранить")
+                }
+                OutlinedButton(
+                    enabled = result != null,
+                    onClick = {
+                        result?.let {
+                            val file = PhotoStore.shareFile(context, it)
+                            val uri = FileProvider.getUriForFile(
+                                context,
+                                "com.neurofotorf.fileprovider",
+                                file
+                            )
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "image/jpeg"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(Intent.createChooser(send, "Поделиться фото"))
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Поделиться")
+                }
+            }
+
             Spacer(Modifier.weight(1f))
-            Text("Без рекламы · Без аккаунта · Без отправки фотографий",color=Color(0xFF697386),style=MaterialTheme.typography.labelSmall)
+            Text(
+                "Без рекламы · Без аккаунта · Фото не отправляются на сервер",
+                color = Color(0xFF697386),
+                style = MaterialTheme.typography.labelSmall
+            )
         }
     }
 }
 
-private fun Bitmap.asComposeImage()=this.asImageBitmap()
-
-private fun demoBitmap():Bitmap {
-    val w=640; val h=480
-    val bitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
-    val canvas=android.graphics.Canvas(bitmap)
-    val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-    paint.shader=android.graphics.LinearGradient(0f,0f,w.toFloat(),h.toFloat(),0xFF5C667A.toInt(),0xFFB8A18A.toInt(),android.graphics.Shader.TileMode.CLAMP)
-    canvas.drawRect(0f,0f,w.toFloat(),h.toFloat(),paint); paint.shader=null
-    paint.color=0xFF283747.toInt(); canvas.drawCircle(320f,190f,110f,paint)
-    paint.color=0xFFD8B18B.toInt(); canvas.drawCircle(320f,180f,68f,paint)
-    paint.color=0xFF25232B.toInt(); canvas.drawOval(240f,245f,400f,455f,paint)
-    paint.color=0x55FFFFFF; paint.strokeWidth=2f
-    for(i in 0..24) canvas.drawLine(0f,i*20f,w.toFloat(),i*20f,paint)
+private fun demoBitmap(): Bitmap {
+    val width = 640
+    val height = 480
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bitmap)
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    paint.shader = android.graphics.LinearGradient(
+        0f,
+        0f,
+        width.toFloat(),
+        height.toFloat(),
+        0xFF5C667A.toInt(),
+        0xFFB8A18A.toInt(),
+        android.graphics.Shader.TileMode.CLAMP
+    )
+    canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+    paint.shader = null
+    paint.color = 0xFF283747.toInt()
+    canvas.drawCircle(320f, 190f, 110f, paint)
+    paint.color = 0xFFD8B18B.toInt()
+    canvas.drawCircle(320f, 180f, 68f, paint)
+    paint.color = 0xFF25232B.toInt()
+    canvas.drawOval(240f, 245f, 400f, 455f, paint)
+    paint.color = 0x55FFFFFF
+    paint.strokeWidth = 2f
+    for (index in 0..24) {
+        canvas.drawLine(0f, index * 20f, width.toFloat(), index * 20f, paint)
+    }
     return bitmap
 }
