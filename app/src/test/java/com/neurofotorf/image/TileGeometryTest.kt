@@ -11,9 +11,9 @@ class TileGeometryTest {
 
     @Test fun largeImageUsesConfiguredStrideAndClipsEdges() {
         val tiles = TileGeometry.create(500, 300)
-        assertEquals(listOf(0, 224, 448), tiles.filter { it.top == 0 }.map { it.left })
-        assertEquals(listOf(0, 44), tiles.filter { it.left == 0 }.map { it.top })
-        assertEquals(Tile(448, 224, 500, 300), tiles.last())
+        assertEquals(listOf(0, 240, 480), tiles.filter { it.top == 0 }.map { it.left })
+        assertEquals(listOf(0, 240), tiles.filter { it.left == 0 }.map { it.top })
+        assertEquals(Tile(480, 240, 500, 300), tiles.last())
         assertTrue(tiles.all { it.right > it.left && it.bottom > it.top })
     }
 
