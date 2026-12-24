@@ -340,11 +340,12 @@ private fun NeuroFotoScreen() {
                                     ).collect { fraction ->
                                         modelProgress = fraction
                                     }
-                                    val loaded = withContext(Dispatchers.IO) {
-                                        RealEsrganModel.open(context)
+                                    withContext(Dispatchers.IO) {
+                                        val verified = RealEsrganModel.open(context)
+                                        verified.close()
                                     }
-                                    modelInference = loaded
-                                    modelMessage = "Real-ESRGAN x4 подключена и готова к работе."
+                                    modelAvailable = true
+                                    modelMessage = "Real-ESRGAN x4 сохранена и проверена. Она будет подключаться при запуске обработки."
                                 } catch (error: Exception) {
                                     modelMessage = "Не удалось подключить модель: ${error.message}"
                                 } finally {
@@ -385,32 +386,44 @@ private fun NeuroFotoScreen() {
                     enabled = original != null && !busy && !modelBusy,
                     onClick = {
                         val source = original ?: return@Button
-                        val selectedInference = modelInference
+                        val selectedMode = mode
                         busy = true
                         progress = 0f
-                                                result = null
-                        processingJob = scope.launch {
+                        result = null
+                        message = "Готовим фоновую обработку…"
+                        scope.launch {
+                            var inputFile: File? = null
                             try {
-                                val processor = selectedInference?.let {
-                                    // 128px input tiles keep peak activation memory lower on phones.
-                                    TiledOnnxProcessor(inference = it, tileSize = 128, overlap = 8)
-                                } ?: TiledOnnxProcessor()
-                                val processed = processor.processToBitmap(source, mode) {
-                                    progress = it
+                                inputFile = withContext(Dispatchers.IO) {
+                                    val directory = File(context.filesDir, "processing").apply { mkdirs() }
+                                    File(directory, "input-" + UUID.randomUUID() + ".jpg").also { file ->
+                                        FileOutputStream(file).use { stream ->
+                                            check(source.compress(Bitmap.CompressFormat.JPEG, 98, stream)) {
+                                                "Не удалось подготовить фотографию"
+                                            }
+                                            stream.fd.sync()
+                                        }
+                                    }
                                 }
-                                                                result = processed
-                                message = if (selectedInference != null) {
-                                    "Готово · Real-ESRGAN x4 обработал фото локально"
-                                } else {
-                                    "Готово · применён локальный фильтр (без AI-модели)"
-                                }
-                            } catch (cancelled: CancellationException) {
-                                message = "Обработка отменена"
+                                val request = OneTimeWorkRequestBuilder<PhotoEnhancementWorker>()
+                                    .setInputData(
+                                        workDataOf(
+                                            PhotoEnhancementWorker.KEY_INPUT_FILE to inputFile.absolutePath,
+                                            PhotoEnhancementWorker.KEY_MODE to selectedMode.name
+                                        )
+                                    )
+                                    .addTag(PhotoEnhancementWorker.UNIQUE_WORK_NAME)
+                                    .build()
+                                WorkManager.getInstance(context).enqueueUniqueWork(
+                                    PhotoEnhancementWorker.UNIQUE_WORK_NAME,
+                                    ExistingWorkPolicy.REPLACE,
+                                    request
+                                )
+                                message = "Обработка запущена. Можно свернуть приложение — задача продолжится в фоне."
                             } catch (error: Exception) {
-                                message = "Ошибка обработки: ${error.message}"
-                            } finally {
-                                processingJob = null
+                                inputFile?.delete()
                                 busy = false
+                                message = "Не удалось запустить обработку: " + error.localizedMessage
                             }
                         }
                     },
@@ -420,7 +433,12 @@ private fun NeuroFotoScreen() {
                 }
                 if (busy) {
                     OutlinedButton(
-                        onClick = { processingJob?.cancel() },
+                        onClick = {
+                            WorkManager.getInstance(context)
+                                .cancelUniqueWork(PhotoEnhancementWorker.UNIQUE_WORK_NAME)
+                            busy = false
+                            message = "Отменяем обработку…"
+                        },
                         modifier = Modifier.weight(1f)
                     ) {
                         Text("Отменить")
