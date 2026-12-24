@@ -14,6 +14,7 @@ The app's first general-photo super-resolution candidate is **Real-ESRGAN x4plus
 - SHA-256 recorded by the model card:
   `4851ec156207d271f5328605d0582eeb851e656227da8aca093ced9e60789291`
 - ONNX opset: 17.
+- Third-party license text is included at [licenses/REAL-ESRGAN-BSD-3-Clause.txt](../licenses/REAL-ESRGAN-BSD-3-Clause.txt).
 - Declared tensor contract: `input`, float32 `[1, 3, H, W]` →
   `output`, float32 `[1, 3, H*4, W*4]`; dynamic spatial dimensions.
 
