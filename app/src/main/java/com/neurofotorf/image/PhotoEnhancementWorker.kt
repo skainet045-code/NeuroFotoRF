@@ -1,0 +1,156 @@
+package com.neurofotorf.image
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.work.CoroutineWorker
+import androidx.work.ForegroundInfo
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import com.neurofotorf.R
+import com.neurofotorf.model.ModelCatalog
+import com.neurofotorf.model.RealEsrganModel
+import java.io.File
+import java.io.FileOutputStream
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+
+/**
+ * Runs photo enhancement as a foreground WorkManager job. The work survives
+ * Activity/Compose disposal and is rescheduled by WorkManager if Android kills
+ * the app process.
+ */
+class PhotoEnhancementWorker(
+    appContext: Context,
+    params: WorkerParameters
+) : CoroutineWorker(appContext, params) {
+
+    override suspend fun doWork(): Result {
+        val inputPath = inputData.getString(KEY_INPUT_FILE) ?: return Result.failure()
+        val modeName = inputData.getString(KEY_MODE) ?: EnhancementMode.PORTRAIT.name
+        val mode = runCatching { EnhancementMode.valueOf(modeName) }
+            .getOrDefault(EnhancementMode.PORTRAIT)
+        val inputFile = File(inputPath)
+        val inputDirectory = File(applicationContext.filesDir, "processing").canonicalFile
+        val outputDirectory = File(applicationContext.filesDir, "results").apply { mkdirs() }
+        val outputFile = File(outputDirectory, "$id.jpg")
+
+        if (inputFile.canonicalFile.parentFile != inputDirectory || !inputFile.isFile) {
+            return Result.failure(workDataOf(KEY_ERROR to "Не найден исходный файл фотографии"))
+        }
+
+        setForeground(createForegroundInfo(0))
+        var source: Bitmap? = null
+        var inference: OnnxTileInference? = null
+        try {
+            source = withContext(Dispatchers.IO) {
+                BitmapFactory.decodeFile(inputFile.absolutePath)
+            } ?: return Result.failure(workDataOf(KEY_ERROR to "Не удалось открыть фото"))
+
+            val hasModel = ModelCatalog.file(applicationContext).isFile
+            if (hasModel) {
+                inference = withContext(Dispatchers.IO) {
+                    RealEsrganModel.open(applicationContext)
+                }
+            }
+
+            val processor = if (inference != null) {
+                TiledOnnxProcessor(inference = inference, tileSize = 128, overlap = 8)
+            } else {
+                TiledOnnxProcessor()
+            }
+
+            val enhanced = processor.processToBitmap(source, mode) { fraction ->
+                val percent = (fraction * 100f).toInt().coerceIn(0, 100)
+                // Persist progress for the UI; this callback is invoked once per tile.
+                runBlocking { setProgress(workDataOf(KEY_PROGRESS to fraction)) }
+                if (percent == 100) {
+                    runBlocking { setForeground(createForegroundInfo(percent)) }
+                }
+            }
+
+            try {
+                withContext(Dispatchers.IO) {
+                    FileOutputStream(outputFile).use { stream ->
+                        check(enhanced.compress(Bitmap.CompressFormat.JPEG, 95, stream)) {
+                            "Не удалось сохранить обработанное фото"
+                        }
+                        stream.fd.sync()
+                    }
+                }
+            } finally {
+                enhanced.recycle()
+            }
+
+            Result.success(
+                workDataOf(
+                    KEY_OUTPUT_FILE to outputFile.absolutePath,
+                    KEY_USED_AI to (inference != null)
+                )
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            outputFile.delete()
+            Result.failure(
+                workDataOf(KEY_ERROR to (error.localizedMessage ?: error.javaClass.simpleName))
+            )
+        } finally {
+            source?.recycle()
+            inference?.close()
+            inputFile.delete()
+        }
+    }
+
+    private fun createForegroundInfo(progress: Int): ForegroundInfo {
+        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE)
+            as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    "Обработка фотографий",
+                    NotificationManager.IMPORTANCE_LOW
+                )
+            )
+        }
+
+        val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_gallery)
+            .setContentTitle("НейроФото")
+            .setContentText(if (progress >= 100) "Сохраняем результат…" else "Улучшаем фотографию…")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setProgress(100, progress, false)
+            .build()
+
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            )
+        } else {
+            ForegroundInfo(NOTIFICATION_ID, notification)
+        }
+    }
+
+    companion object {
+        const val KEY_INPUT_FILE = "input_file"
+        const val KEY_MODE = "enhancement_mode"
+        const val KEY_PROGRESS = "progress"
+        const val KEY_OUTPUT_FILE = "output_file"
+        const val KEY_USED_AI = "used_ai"
+        const val KEY_ERROR = "error"
+        const val UNIQUE_WORK_NAME = "neurofoto-photo-enhancement"
+        private const val CHANNEL_ID = "neurofoto_processing"
+        private const val NOTIFICATION_ID = 4107
+    }
+}
