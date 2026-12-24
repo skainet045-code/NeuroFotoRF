@@ -26,13 +26,11 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.neurofotorf.image.EnhancementMode
 import com.neurofotorf.image.PhotoDecoder
-import com.neurofotorf.image.TiledOnnxProcessor
 import com.neurofotorf.model.ModelCatalog
 import com.neurofotorf.model.ModelDownloader
 import com.neurofotorf.model.RealEsrganModel
 import com.neurofotorf.storage.PhotoStore
 import com.neurofotorf.ui.BeforeAfterSlider
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -358,7 +356,7 @@ private fun NeuroFotoScreen() {
                         Text(
                             when {
                                 modelBusy -> "Подключаем модель…"
-                                modelInference != null -> "AI-модель подключена"
+                                modelAvailable -> "AI-модель подключена"
                                 else -> "Скачать AI-модель · ~64 МБ"
                             }
                         )
