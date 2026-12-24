@@ -68,8 +68,8 @@ private fun NeuroFotoScreen() {
                             Text("Выберите снимок для реставрации",color=Color(0xFF9AA3B2))
                         }
                     }
-                    Button(onClick={picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))},modifier=Modifier.fillMaxWidth()) { Text("Выбрать фотографию") }
-                    TextButton(onClick={
+                    Button(enabled=!busy,onClick={picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))},modifier=Modifier.fillMaxWidth()) { Text("Выбрать фотографию") }
+                    TextButton(enabled=!busy,onClick={
                         original?.recycle(); result?.recycle()
                         original=demoBitmap(); result=null; message="Демо-снимок загружен"
                     },modifier=Modifier.align(Alignment.CenterHorizontally)) { Text("Открыть демо-пример") }
@@ -78,7 +78,7 @@ private fun NeuroFotoScreen() {
             Text("Режим улучшения",style=MaterialTheme.typography.titleMedium,color=Color.White)
             listOf(EnhancementMode.PORTRAIT to "Чёткость и портрет", EnhancementMode.SUPER_SHARP_X2 to "Супер-резкость ×2", EnhancementMode.COLOR to "Оживление цвета").forEach { (value,label) ->
                 Row(Modifier.fillMaxWidth().background(card,RoundedCornerShape(14.dp)).padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
-                    RadioButton(selected=mode==value,onClick={mode=value})
+                    RadioButton(selected=mode==value,onClick={mode=value},enabled=!busy)
                     Text(label,color=Color.White)
                 }
             }
