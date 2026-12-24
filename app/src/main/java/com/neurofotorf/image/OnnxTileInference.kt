@@ -103,69 +103,28 @@ class OnnxTileInference(
      * finishing adjustments, not separate neural models.
      */
     private fun applySelectedStyle(source: Bitmap, mode: EnhancementMode): Bitmap {
-        if (mode == EnhancementMode.SUPER_SHARP_X2) return source
+        // Real-ESRGAN already performs restoration and detail reconstruction.
+        // Avoid an expensive second neighbourhood-filter pass for natural/sharp modes.
+        if (mode != EnhancementMode.COLOR) return source
+
         val width = source.width
         val height = source.height
         val pixels = IntArray(width * height)
         source.getPixels(pixels, 0, width, 0, 0, width, height)
-        val output = IntArray(pixels.size)
-
-        for (y in 0 until height) {
-            for (x in 0 until width) {
-                val index = y * width + x
-                val pixel = pixels[index]
-                val red = (pixel ushr 16) and 255
-                val green = (pixel ushr 8) and 255
-                val blue = pixel and 255
-                var sumRed = 0
-                var sumGreen = 0
-                var sumBlue = 0
-                var count = 0
-
-                for (dy in -1..1) for (dx in -1..1) {
-                    val xx = x + dx
-                    val yy = y + dy
-                    if (xx in 0 until width && yy in 0 until height) {
-                        val neighbor = pixels[yy * width + xx]
-                        sumRed += (neighbor ushr 16) and 255
-                        sumGreen += (neighbor ushr 8) and 255
-                        sumBlue += neighbor and 255
-                        count++
-                    }
-                }
-
-                fun clamp(value: Float) = value.roundToInt().coerceIn(0, 255)
-                val averageRed = sumRed / count
-                val averageGreen = sumGreen / count
-                val averageBlue = sumBlue / count
-                val adjustedRed: Int
-                val adjustedGreen: Int
-                val adjustedBlue: Int
-                when (mode) {
-                    EnhancementMode.PORTRAIT -> {
-                        adjustedRed = clamp(red * .92f + averageRed * .08f)
-                        adjustedGreen = clamp(green * .92f + averageGreen * .08f)
-                        adjustedBlue = clamp(blue * .92f + averageBlue * .08f)
-                    }
-                    EnhancementMode.COLOR -> {
-                        val luminance = .2126f * red + .7152f * green + .0722f * blue
-                        adjustedRed = clamp(luminance + (red - luminance) * 1.16f)
-                        adjustedGreen = clamp(luminance + (green - luminance) * 1.16f)
-                        adjustedBlue = clamp(luminance + (blue - luminance) * 1.16f)
-                    }
-                    EnhancementMode.SUPER_SHARP_X2 -> {
-                        adjustedRed = red
-                        adjustedGreen = green
-                        adjustedBlue = blue
-                    }
-                }
-                output[index] = (pixel and 0xFF000000.toInt()) or
-                    (adjustedRed shl 16) or (adjustedGreen shl 8) or adjustedBlue
-            }
+        for (index in pixels.indices) {
+            val pixel = pixels[index]
+            val red = (pixel ushr 16) and 255
+            val green = (pixel ushr 8) and 255
+            val blue = pixel and 255
+            val luminance = .2126f * red + .7152f * green + .0722f * blue
+            val adjustedRed = (luminance + (red - luminance) * 1.16f).toInt().coerceIn(0, 255)
+            val adjustedGreen = (luminance + (green - luminance) * 1.16f).toInt().coerceIn(0, 255)
+            val adjustedBlue = (luminance + (blue - luminance) * 1.16f).toInt().coerceIn(0, 255)
+            pixels[index] = (pixel and 0xFF000000.toInt()) or
+                (adjustedRed shl 16) or (adjustedGreen shl 8) or adjustedBlue
+        }
+        return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888).also {
+            source.recycle()
         }
 
-        val styled = Bitmap.createBitmap(output, width, height, Bitmap.Config.ARGB_8888)
-        source.recycle()
-        return styled
-    }
 }
