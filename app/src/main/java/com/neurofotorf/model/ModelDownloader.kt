@@ -12,6 +12,15 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
+internal fun resolveHttpsRedirect(baseUrl: URL, location: String): URL {
+    require(location.isNotBlank()) { "Redirect response did not include a Location header" }
+    return URL(baseUrl, location).also { nextUrl ->
+        require(nextUrl.protocol.equals("https", ignoreCase = true)) {
+            "Model download redirects must remain on HTTPS"
+        }
+    }
+}
+
 /** Explicit checksum-verified download into private filesDir/models. */
 class ModelDownloader(
     private val context: Context,
@@ -87,9 +96,8 @@ class ModelDownloader(
             if (status in REDIRECT_CODES) {
                 val location = current.getHeaderField("Location")
                 current.disconnect()
-                require(!location.isNullOrBlank()) { "Redirect response did not include a Location header" }
                 require(redirectCount < MAX_REDIRECTS) { "Too many model download redirects" }
-                currentUrl = URL(currentUrl, location)
+                currentUrl = resolveHttpsRedirect(currentUrl, location.orEmpty())
             } else {
                 return current
             }
