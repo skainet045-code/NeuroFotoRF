@@ -86,13 +86,81 @@ class OnnxTileInference(
                                 channel(2)
                     }
                 }
-                return Bitmap.createBitmap(
+                val aiBitmap = Bitmap.createBitmap(
                     output,
                     outputWidth,
                     outputHeight,
                     Bitmap.Config.ARGB_8888
                 )
+                return applySelectedStyle(aiBitmap, mode)
             }
         }
+
+    /**
+     * Apply the selected finishing style to the AI-upscaled tile. The ONNX
+     * model performs the actual super-resolution; these are restrained
+     * finishing adjustments, not separate neural models.
+     */
+    private fun applySelectedStyle(source: Bitmap, mode: EnhancementMode): Bitmap {
+        if (mode == EnhancementMode.SUPER_SHARP_X2) return source
+        val width = source.width
+        val height = source.height
+        val pixels = IntArray(width * height)
+        source.getPixels(pixels, 0, width, 0, 0, width, height)
+        val output = IntArray(pixels.size)
+
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val index = y * width + x
+                val pixel = pixels[index]
+                val red = (pixel ushr 16) and 255
+                val green = (pixel ushr 8) and 255
+                val blue = pixel and 255
+                var sumRed = 0
+                var sumGreen = 0
+                var sumBlue = 0
+                var count = 0
+
+                for (dy in -1..1) for (dx in -1..1) {
+                    val xx = x + dx
+                    val yy = y + dy
+                    if (xx in 0 until width && yy in 0 until height) {
+                        val neighbor = pixels[yy * width + xx]
+                        sumRed += (neighbor ushr 16) and 255
+                        sumGreen += (neighbor ushr 8) and 255
+                        sumBlue += neighbor and 255
+                        count++
+                    }
+                }
+
+                fun clamp(value: Float) = value.roundToInt().coerceIn(0, 255)
+                val averageRed = sumRed / count
+                val averageGreen = sumGreen / count
+                val averageBlue = sumBlue / count
+                val adjusted = when (mode) {
+                    EnhancementMode.PORTRAIT -> intArrayOf(
+                        clamp(red * .92f + averageRed * .08f),
+                        clamp(green * .92f + averageGreen * .08f),
+                        clamp(blue * .92f + averageBlue * .08f)
+                    )
+                    EnhancementMode.COLOR -> {
+                        val luminance = .2126f * red + .7152f * green + .0722f * blue
+                        intArrayOf(
+                            clamp(luminance + (red - luminance) * 1.16f),
+                            clamp(luminance + (green - luminance) * 1.16f),
+                            clamp(luminance + (blue - luminance) * 1.16f)
+                        )
+                    }
+                    EnhancementMode.SUPER_SHARP_X2 -> intArrayOf(red, green, blue)
+                }
+                output[index] = (pixel and 0xFF000000.toInt()) or
+                    (adjusted[0] shl 16) or (adjusted[1] shl 8) or adjusted[2]
+            }
+        }
+
+        val styled = Bitmap.createBitmap(output, width, height, Bitmap.Config.ARGB_8888)
+        source.recycle()
+        return styled
+    }
     }
 }
