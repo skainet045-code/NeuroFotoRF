@@ -1,4 +1,5 @@
 package com.neurofotorf.model
+
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -12,38 +13,70 @@ import java.net.URL
 import java.security.MessageDigest
 
 /** Explicit checksum-verified download into private filesDir/models. */
-class ModelDownloader(private val context:Context) {
-    fun download(url:String,fileName:String,expectedSha256:String):Flow<Float> = flow {
-        require(url.startsWith("https://",true)) { "Only HTTPS model URLs are allowed" }
+class ModelDownloader(
+    private val context: Context,
+    private val maxBytes: Long = 256L * 1024L * 1024L
+) {
+    fun download(url: String, fileName: String, expectedSha256: String): Flow<Float> = flow {
+        require(url.startsWith("https://", true)) { "Only HTTPS model URLs are allowed" }
         require(fileName.matches(Regex("[A-Za-z0-9._-]+")))
         require(expectedSha256.matches(Regex("[a-fA-F0-9]{64}")))
-        val dir=File(context.filesDir,"models").apply { mkdirs() }
-        val target=File(dir,fileName); val temp=File(dir,"$fileName.download")
-        val coroutineContext=currentCoroutineContext()
-        val connection=(URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout=15000; readTimeout=30000; requestMethod="GET"; instanceFollowRedirects=false
+        require(maxBytes > 0)
+
+        val directory = File(context.filesDir, "models").apply { mkdirs() }
+        val target = File(directory, fileName)
+        val temporary = File(directory, "$fileName.download")
+        val coroutineContext = currentCoroutineContext()
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 30_000
+            requestMethod = "GET"
+            // Hugging Face model links redirect to a signed HTTPS object URL.
+            instanceFollowRedirects = true
         }
+
         try {
             connection.connect()
-            require(connection.responseCode in 200..299) { "Model server returned HTTP ${connection.responseCode}" }
-            val total=connection.contentLengthLong
-            val digest=MessageDigest.getInstance("SHA-256")
-            var copied=0L
-            connection.inputStream.use { input -> temp.outputStream().buffered().use { output ->
-                val buffer=ByteArray(64*1024)
-                while(true) {
-                    coroutineContext.ensureActive()
-                    val count=input.read(buffer); if(count<0) break
-                    output.write(buffer,0,count); digest.update(buffer,0,count); copied+=count
-                    if(total>0) emit((copied.toFloat()/total).coerceIn(0f,1f))
+            require(connection.url.protocol.equals("https", ignoreCase = true)) {
+                "Model download redirects must remain on HTTPS"
+            }
+            require(connection.responseCode == HttpURLConnection.HTTP_OK) {
+                "Model server returned HTTP ${connection.responseCode}"
+            }
+
+            val total = connection.contentLengthLong
+            require(total <= maxBytes || total < 0) { "Model file exceeds the download size limit" }
+            val digest = MessageDigest.getInstance("SHA-256")
+            var copied = 0L
+
+            connection.inputStream.use { input ->
+                temporary.outputStream().buffered().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        coroutineContext.ensureActive()
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        copied += count
+                        require(copied <= maxBytes) { "Model file exceeds the download size limit" }
+                        output.write(buffer, 0, count)
+                        digest.update(buffer, 0, count)
+                        if (total > 0) emit((copied.toFloat() / total).coerceIn(0f, 1f))
+                    }
                 }
-            } }
-            val actual=digest.digest().joinToString("") { "%02x".format(it) }
-            require(actual.equals(expectedSha256,true)) { "Model checksum mismatch" }
-            if(target.exists()) target.delete()
-            check(temp.renameTo(target)) { "Could not finalize model file" }
+            }
+
+            val actual = digest.digest().joinToString("") { "%02x".format(it) }
+            require(actual.equals(expectedSha256, ignoreCase = true)) {
+                "Model checksum mismatch"
+            }
+            if (target.exists()) check(target.delete()) { "Could not replace the previous model file" }
+            check(temporary.renameTo(target)) { "Could not finalize model file" }
             emit(1f)
-        } catch(t:Throwable) { temp.delete(); throw t }
-        finally { connection.disconnect() }
+        } catch (error: Throwable) {
+            temporary.delete()
+            throw error
+        } finally {
+            connection.disconnect()
+        }
     }.flowOn(Dispatchers.IO)
 }
