@@ -95,6 +95,7 @@ class OnnxTileInference(
                 return applySelectedStyle(aiBitmap, mode)
             }
         }
+    }
 
     /**
      * Apply the selected finishing style to the AI-upscaled tile. The ONNX
@@ -166,6 +167,5 @@ class OnnxTileInference(
         val styled = Bitmap.createBitmap(output, width, height, Bitmap.Config.ARGB_8888)
         source.recycle()
         return styled
-    }
     }
 }
