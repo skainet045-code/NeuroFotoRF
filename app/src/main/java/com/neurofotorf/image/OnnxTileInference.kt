@@ -4,7 +4,10 @@ import android.graphics.Bitmap
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.FloatBuffer
+import kotlin.math.roundToInt
 
 /**
  * Adapter for RGB NCHW float models with a single [1,3,H,W] input and
@@ -29,7 +32,9 @@ class OnnxTileInference(
         val pixels = IntArray(width * height)
         tile.getPixels(pixels, 0, width, 0, 0, width, height)
 
-        val buffer = FloatBuffer.allocate(3 * width * height)
+        val buffer = ByteBuffer.allocateDirect(3 * width * height * Float.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+            .asFloatBuffer()
         for (channel in 0..2) {
             for (pixel in pixels) {
                 val value = when (channel) {
@@ -68,8 +73,11 @@ class OnnxTileInference(
                 val output = IntArray(outputWidth * outputHeight)
                 for (y in 0 until outputHeight) {
                     for (x in 0 until outputWidth) {
-                        fun channel(index: Int): Int =
-                            (data[0][index][y][x] * 255f).toInt().coerceIn(0, 255)
+                        fun channel(index: Int): Int {
+                            val value = data[0][index][y][x]
+                            require(value.isFinite()) { "Model output contains a non-finite value" }
+                            return (value.coerceIn(0f, 1f) * 255f).roundToInt()
+                        }
 
                         output[y * outputWidth + x] =
                             (255 shl 24) or
