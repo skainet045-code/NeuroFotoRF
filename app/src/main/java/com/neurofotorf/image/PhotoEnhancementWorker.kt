@@ -56,7 +56,9 @@ class PhotoEnhancementWorker(
             source = decoded
 
             val hasModel = ModelCatalog.file(applicationContext).isFile
-            if (hasModel) {
+            // Denoising is a dedicated edge-aware local filter; avoid loading an
+            // upscaler model that this mode intentionally does not use.
+            if (hasModel && mode != EnhancementMode.DENOISE) {
                 inference = withContext(Dispatchers.IO) {
                     RealEsrganModel.open(applicationContext)
                 }
@@ -109,7 +111,7 @@ class PhotoEnhancementWorker(
             Result.success(
                 workDataOf(
                     KEY_OUTPUT_FILE to outputFile.absolutePath,
-                    KEY_USED_AI to (inference != null)
+                    KEY_USED_AI to (inference != null && mode != EnhancementMode.DENOISE)
                 )
             )
         } catch (cancelled: CancellationException) {
