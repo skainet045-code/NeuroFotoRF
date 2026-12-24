@@ -7,7 +7,7 @@ data class Tile(val left: Int, val top: Int, val right: Int, val bottom: Int) {
 object TileGeometry {
     fun create(width: Int, height: Int, tileSize: Int = 256, overlap: Int = 16): List<Tile> {
         require(width > 0 && height > 0)
-        require(tileSize > 0 && overlap >= 0 && overlap * 2 < tileSize)
+        require(tileSize > 0 && overlap >= 0 && overlap.toLong() * 2L < tileSize.toLong())
         val stride = tileSize - overlap
         fun starts(length: Int): List<Int> = buildList {
             var p = 0
