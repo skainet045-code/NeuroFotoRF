@@ -28,6 +28,16 @@ jobs:
         run: gradle testDebugUnitTest
       - name: Run lint
         run: gradle lintDebug
+      - name: Package source ZIP
+        if: success() && github.event_name != 'pull_request'
+        run: zip -r NeuroFotoRF-source.zip . -x "./.git/*" "./.gradle/*" "./**/build/*"
+      - name: Upload source ZIP
+        if: success() && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: NeuroFotoRF-source
+          path: NeuroFotoRF-source.zip
+          retention-days: 30
       - name: Upload APK
         if: success()
         uses: actions/upload-artifact@v4
