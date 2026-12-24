@@ -262,38 +262,79 @@ private fun NeuroFotoScreen() {
                 }
             }
 
-            if (modelInference == null) {
-                Text(
-                    "Режим улучшения",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color.White
-                )
-                listOf(
-                    EnhancementMode.PORTRAIT to "Чёткость и портрет",
-                    EnhancementMode.SUPER_SHARP_X2 to "Супер-резкость ×2",
-                    EnhancementMode.COLOR to "Оживление цвета"
-                ).forEach { (value, label) ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .background(cardColor, RoundedCornerShape(14.dp))
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = mode == value,
-                            onClick = { mode = value },
-                            enabled = !busy && !modelBusy
+            Card(
+                colors = CardDefaults.cardColors(containerColor = cardColor),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "Выберите улучшение",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White
+                    )
+                    Text(
+                        if (modelInference != null) {
+                            "Выбранный стиль применяется после AI-увеличения x4."
+                        } else {
+                            "Базовые режимы работают без скачивания модели."
+                        },
+                        color = Color(0xFF9AA3B2),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    listOf(
+                        Triple(
+                            EnhancementMode.PORTRAIT,
+                            "Естественная чёткость",
+                            "Мягкая обработка с сохранением естественного вида."
+                        ),
+                        Triple(
+                            EnhancementMode.SUPER_SHARP_X2,
+                            "Детализация",
+                            "Более выраженная резкость и локальный контраст."
+                        ),
+                        Triple(
+                            EnhancementMode.COLOR,
+                            "Яркие цвета",
+                            "Усиление насыщенности без изменения оттенка."
                         )
-                        Text(label, color = Color.White)
+                    ).forEach { (value, label, description) ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    if (mode == value) Color(0xFF24243A) else cardColor,
+                                    RoundedCornerShape(12.dp)
+                                )
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = mode == value,
+                                onClick = {
+                                    mode = value
+                                    result = null
+                                    if (original != null) {
+                                        message = "Режим «$label» выбран. Нажмите «Улучшить фото»."
+                                    }
+                                },
+                                enabled = !busy && !modelBusy
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(label, color = Color.White)
+                                Text(
+                                    description,
+                                    color = Color(0xFF9AA3B2),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
                     }
                 }
-            } else {
-                Text(
-                    "AI-режим: Real-ESRGAN x4",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color.White
-                )
             }
 
             Row(
