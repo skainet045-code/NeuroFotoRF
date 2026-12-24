@@ -12,7 +12,12 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 
-enum class EnhancementMode { PORTRAIT, SUPER_SHARP_X2, COLOR, DENOISE, DETAIL, QUALITY }
+enum class EnhancementMode {
+    PORTRAIT, SUPER_SHARP_X2, COLOR, DENOISE, DETAIL, QUALITY;
+
+    val usesLocalPixelFilter: Boolean
+        get() = this == DENOISE || this == DETAIL || this == QUALITY
+}
 
 fun interface TileInference {
     /** Spatial output scale relative to the fixed-size model input. */
@@ -47,19 +52,20 @@ class TiledOnnxProcessor(
 
     fun process(source: Bitmap, mode: EnhancementMode): Flow<Float> = flow {
         val tiles = TileGeometry.create(source.width, source.height, tileSize, overlap)
+        val outputScale = if (mode.usesLocalPixelFilter) 1 else modelScale
         emit(0f)
         tiles.forEachIndexed { index, tile ->
             currentCoroutineContext().ensureActive()
             val input = createPaddedTile(source, tile, tileSize)
             val enhanced = try {
-                if (mode in setOf(EnhancementMode.DENOISE, EnhancementMode.DETAIL, EnhancementMode.QUALITY)) KotlinFallback.enhance(input, mode)
+                if (mode.usesLocalPixelFilter) KotlinFallback.enhance(input, mode)
                     else inference?.run(input, mode) ?: KotlinFallback.enhance(input, mode)
             } finally {
                 input.recycle()
             }
             try {
                 currentCoroutineContext().ensureActive()
-                requireExpectedSize(enhanced)
+                requireExpectedSize(enhanced, outputScale)
             } finally {
                 enhanced.recycle()
             }
@@ -73,10 +79,11 @@ class TiledOnnxProcessor(
         onProgress: suspend (Float) -> Unit = {}
     ): Bitmap = withContext(Dispatchers.Default) {
         val tiles = TileGeometry.create(source.width, source.height, tileSize, overlap)
+        val outputScale = if (mode.usesLocalPixelFilter) 1 else modelScale
         val dimensions = TiledOutputSize.calculate(
             source.width,
             source.height,
-            modelScale,
+            outputScale,
             maxOutputPixels
         )
         val targetScaleX = dimensions.width.toFloat() / source.width
@@ -96,7 +103,7 @@ class TiledOnnxProcessor(
                 currentCoroutineContext().ensureActive()
                 val input = createPaddedTile(source, tile, tileSize)
                 val enhanced = try {
-                    if (mode == EnhancementMode.DENOISE) KotlinFallback.enhance(input, mode)
+                    if (mode.usesLocalPixelFilter) KotlinFallback.enhance(input, mode)
                     else inference?.run(input, mode) ?: KotlinFallback.enhance(input, mode)
                 } finally {
                     input.recycle()
@@ -104,9 +111,9 @@ class TiledOnnxProcessor(
 
                 try {
                     currentCoroutineContext().ensureActive()
-                    requireExpectedSize(enhanced)
-                    val validWidth = tile.width * modelScale
-                    val validHeight = tile.height * modelScale
+                    requireExpectedSize(enhanced, outputScale)
+                    val validWidth = tile.width * outputScale
+                    val validHeight = tile.height * outputScale
                     val clipped = if (
                         validWidth == enhanced.width && validHeight == enhanced.height
                     ) {
@@ -118,7 +125,7 @@ class TiledOnnxProcessor(
                     try {
                         val blended = FeatherBlend.apply(
                             clipped,
-                            overlap * modelScale,
+                            overlap * outputScale,
                             tile.left == 0,
                             tile.top == 0
                         )
@@ -149,8 +156,8 @@ class TiledOnnxProcessor(
         }
     }
 
-    private fun requireExpectedSize(bitmap: Bitmap) {
-        val expected = tileSize * modelScale
+    private fun requireExpectedSize(bitmap: Bitmap, scale: Int) {
+        val expected = tileSize * scale
         require(bitmap.width == expected && bitmap.height == expected) {
             "Tile inference must return a ${expected}x${expected} bitmap"
         }
