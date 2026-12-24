@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -111,7 +112,7 @@ private fun NeuroFotoScreen() {
     }
 }
 
-private fun Bitmap.asComposeImage()=androidx.compose.ui.graphics.asImageBitmap()
+private fun Bitmap.asComposeImage()=this.asImageBitmap()
 
 private fun demoBitmap():Bitmap {
     val w=640; val h=480
