@@ -96,14 +96,12 @@ private fun NeuroFotoScreen() {
             scope.launch {
                 try {
                     val decoded = withContext(Dispatchers.IO) {
-                        PhotoDecoder.decode(context.contentResolver, uri)
+                        PhotoDecoder.decode(context.contentResolver, uri, context.cacheDir)
                     }
                     if (decoded == null) {
                         message = "Не удалось прочитать фото. Попробуйте выбрать JPEG или PNG."
                     } else {
-                        original?.recycle()
-                        result?.recycle()
-                        original = decoded
+                                                                        original = decoded
                         result = null
                         message = "Фото загружено — теперь нажмите «Улучшить фото»"
                     }
@@ -192,9 +190,7 @@ private fun NeuroFotoScreen() {
                     TextButton(
                         enabled = !busy && !modelBusy,
                         onClick = {
-                            original?.recycle()
-                            result?.recycle()
-                            original = demoBitmap()
+                                                                                    original = demoBitmap()
                             result = null
                             message = "Демо-снимок загружен"
                         },
@@ -318,8 +314,7 @@ private fun NeuroFotoScreen() {
                         val selectedInference = modelInference
                         busy = true
                         progress = 0f
-                        result?.recycle()
-                        result = null
+                                                result = null
                         processingJob = scope.launch {
                             try {
                                 val processor = selectedInference?.let {
@@ -329,8 +324,7 @@ private fun NeuroFotoScreen() {
                                 val processed = processor.processToBitmap(source, mode) {
                                     progress = it
                                 }
-                                result?.recycle()
-                                result = processed
+                                                                result = processed
                                 message = if (selectedInference != null) {
                                     "Готово · Real-ESRGAN x4 обработал фото локально"
                                 } else {
@@ -416,32 +410,54 @@ private fun NeuroFotoScreen() {
 }
 
 private fun demoBitmap(): Bitmap {
-    val width = 640
-    val height = 480
+    // A recognizable landscape sample, rather than the old abstract placeholder.
+    val width = 960
+    val height = 720
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(bitmap)
     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
     paint.shader = android.graphics.LinearGradient(
-        0f,
-        0f,
-        width.toFloat(),
-        height.toFloat(),
-        0xFF5C667A.toInt(),
-        0xFFB8A18A.toInt(),
+        0f, 0f, 0f, height.toFloat(),
+        0xFF75B9E8.toInt(), 0xFFE9D5B0.toInt(),
         android.graphics.Shader.TileMode.CLAMP
     )
     canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
     paint.shader = null
-    paint.color = 0xFF283747.toInt()
-    canvas.drawCircle(320f, 190f, 110f, paint)
-    paint.color = 0xFFD8B18B.toInt()
-    canvas.drawCircle(320f, 180f, 68f, paint)
-    paint.color = 0xFF25232B.toInt()
-    canvas.drawOval(240f, 245f, 400f, 455f, paint)
-    paint.color = 0x55FFFFFF
-    paint.strokeWidth = 2f
-    for (index in 0..24) {
-        canvas.drawLine(0f, index * 20f, width.toFloat(), index * 20f, paint)
+
+    paint.color = 0xFFFFD477.toInt()
+    canvas.drawCircle(740f, 150f, 76f, paint)
+
+    val farMountain = android.graphics.Path().apply {
+        moveTo(0f, 430f); lineTo(210f, 165f); lineTo(390f, 430f)
+        lineTo(610f, 205f); lineTo(850f, 455f); lineTo(960f, 340f)
+        lineTo(960f, 720f); lineTo(0f, 720f); close()
+    }
+    paint.color = 0xFF8299A0.toInt()
+    canvas.drawPath(farMountain, paint)
+
+    val nearMountain = android.graphics.Path().apply {
+        moveTo(0f, 500f); lineTo(250f, 285f); lineTo(470f, 520f)
+        lineTo(690f, 300f); lineTo(960f, 545f)
+        lineTo(960f, 720f); lineTo(0f, 720f); close()
+    }
+    paint.color = 0xFF526F68.toInt()
+    canvas.drawPath(nearMountain, paint)
+
+    paint.color = 0xFF315D58.toInt()
+    canvas.drawRect(0f, 535f, width.toFloat(), height.toFloat(), paint)
+    paint.color = 0xFF5C9B9A.toInt()
+    val lake = android.graphics.Path().apply {
+        moveTo(290f, 545f); lineTo(700f, 545f); lineTo(900f, 720f)
+        lineTo(90f, 720f); close()
+    }
+    canvas.drawPath(lake, paint)
+
+    paint.color = 0xFFD8E8D8.toInt()
+    paint.strokeWidth = 5f
+    for (i in 0..5) {
+        val y = 585f + i * 22f
+        canvas.drawLine(350f - i * 35f, y, 620f + i * 38f, y, paint)
     }
     return bitmap
 }
