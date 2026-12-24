@@ -74,7 +74,7 @@ private fun NeuroFotoScreen() {
     LaunchedEffect(context) {
         modelAvailable = ModelCatalog.file(context).isFile
         if (modelAvailable) {
-            modelMessage = "Модель Real-ESRGAN x4 сохранена и будет подключаться для обработки."
+            modelMessage = "Модель Real-ESRGAN x4 сохранена и проверена. Локальные фильтры работают отдельно."
         }
     }
 
@@ -262,10 +262,13 @@ private fun NeuroFotoScreen() {
                         color = Color.White
                     )
                     Text(
-                        if (modelAvailable) {
-                            "Выбранный стиль применяется после AI-увеличения x4."
-                        } else {
-                            "Базовые режимы работают без скачивания модели."
+                        when {
+                            modelAvailable && mode.usesLocalPixelFilter ->
+                                "Этот режим использует локальный фильтр. AI-модель для него не запускается."
+                            modelAvailable ->
+                                "В этом режиме используется AI-увеличение x4 с выбранной настройкой цвета."
+                            else ->
+                                "Все доступные сейчас режимы работают без скачивания модели."
                         },
                         color = Color(0xFF9AA3B2),
                         style = MaterialTheme.typography.bodySmall
@@ -373,7 +376,7 @@ private fun NeuroFotoScreen() {
                                         verified.close()
                                     }
                                     modelAvailable = true
-                                    modelMessage = "Real-ESRGAN x4 сохранена и проверена. Она будет подключаться при запуске обработки."
+                                    modelMessage = "Real-ESRGAN x4 сохранена и проверена. Используется в режимах AI-увеличения; локальные фильтры работают отдельно."
                                 } catch (error: Exception) {
                                     modelMessage = "Не удалось подключить модель: ${error.message}"
                                 } finally {
