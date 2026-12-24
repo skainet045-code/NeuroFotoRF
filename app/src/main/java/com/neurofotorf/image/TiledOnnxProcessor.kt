@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 
-enum class EnhancementMode { PORTRAIT, SUPER_SHARP_X2, COLOR }
+enum class EnhancementMode { PORTRAIT, SUPER_SHARP_X2, COLOR, DENOISE }
 
 fun interface TileInference {
     /** Spatial output scale relative to the fixed-size model input. */
@@ -52,7 +52,8 @@ class TiledOnnxProcessor(
             currentCoroutineContext().ensureActive()
             val input = createPaddedTile(source, tile, tileSize)
             val enhanced = try {
-                inference?.run(input, mode) ?: KotlinFallback.enhance(input, mode)
+                if (mode == EnhancementMode.DENOISE) KotlinFallback.enhance(input, mode)
+                    else inference?.run(input, mode) ?: KotlinFallback.enhance(input, mode)
             } finally {
                 input.recycle()
             }
@@ -257,6 +258,12 @@ private object KotlinFallback {
                 val adjustedRed: Int
                 val adjustedGreen: Int
                 val adjustedBlue: Int
+                if (mode == EnhancementMode.DENOISE) {
+                    val denoised = PixelEnhancer.process(
+                        pixels, width, height, PixelEnhancementMode.DENOISE
+                    )
+                    return Bitmap.createBitmap(denoised, width, height, Bitmap.Config.ARGB_8888)
+                }
                 when (mode) {
                     EnhancementMode.PORTRAIT -> {
                         adjustedRed = clamp(red * .75f + averageRed * .25f)
