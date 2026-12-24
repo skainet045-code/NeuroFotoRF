@@ -3,6 +3,7 @@ package com.neurofotorf.image
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PixelEnhancerTest {
@@ -24,6 +25,23 @@ class PixelEnhancerTest {
         )
         val result = PixelEnhancer.process(input, 3, 3, PixelEnhancementMode.DETAIL)
         assertNotEquals(input[4], result[4])
+    }
+
+    @Test
+    fun denoiseModeReducesAnIsolatedBrightNoisePixel() {
+        val input = IntArray(9) { 0xFF000000.toInt() }
+        input[4] = 0xFFFFFFFF.toInt()
+        val result = PixelEnhancer.process(input, 3, 3, PixelEnhancementMode.DENOISE)
+        assertTrue((result[4] ushr 16) < (input[4] ushr 16))
+        assertTrue((result[4] and 255) < (input[4] and 255))
+    }
+
+    @Test
+    fun qualityModeChangesColorWhilePreservingAlpha() {
+        val input = intArrayOf(0xFF4080C0.toInt())
+        val result = PixelEnhancer.process(input, 1, 1, PixelEnhancementMode.QUALITY)
+        assertNotEquals(input[0], result[0])
+        assertEquals(0xFF, result[0] ushr 24)
     }
 
     @Test
