@@ -9,12 +9,12 @@ class TileGeometryTest {
         assertEquals(listOf(Tile(0, 0, 128, 96)), TileGeometry.create(128, 96))
     }
 
-    @Test fun imageLargerThanTileHasOverlap() {
+    @Test fun largeImageUsesConfiguredStrideAndClipsEdges() {
         val tiles = TileGeometry.create(500, 300)
-        assertTrue(tiles.size > 1)
-        assertEquals(256, tiles.first().right - tiles.first().left)
-        assertEquals(256, tiles.first().bottom - tiles.first().top)
-        assertTrue(tiles.any { it.left > 0 })
+        assertEquals(listOf(0, 224, 448), tiles.filter { it.top == 0 }.map { it.left })
+        assertEquals(listOf(0, 44), tiles.filter { it.left == 0 }.map { it.top })
+        assertEquals(Tile(448, 224, 500, 300), tiles.last())
+        assertTrue(tiles.all { it.right > it.left && it.bottom > it.top })
     }
 
     @Test(expected = IllegalArgumentException::class)
