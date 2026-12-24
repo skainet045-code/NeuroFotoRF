@@ -2,6 +2,7 @@ package com.neurofotorf
 
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -24,7 +25,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.neurofotorf.image.EnhancementMode
-import com.neurofotorf.image.OnnxTileInference
 import com.neurofotorf.image.PhotoDecoder
 import com.neurofotorf.image.TiledOnnxProcessor
 import com.neurofotorf.model.ModelCatalog
@@ -34,9 +34,15 @@ import com.neurofotorf.storage.PhotoStore
 import com.neurofotorf.ui.BeforeAfterSlider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.workDataOf
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
@@ -55,10 +61,10 @@ private fun NeuroFotoScreen() {
     var progress by remember { mutableFloatStateOf(0f) }
     var busy by remember { mutableStateOf(false) }
     var loadingPhoto by remember { mutableStateOf(false) }
-    var processingJob by remember { mutableStateOf<Job?>(null) }
     var modelBusy by remember { mutableStateOf(false) }
     var modelProgress by remember { mutableFloatStateOf(0f) }
-    var modelInference by remember { mutableStateOf<OnnxTileInference?>(null) }
+    var modelAvailable by remember { mutableStateOf(false) }
+    var handledTerminalWorkId by remember { mutableStateOf<UUID?>(null) }
     var modelMessage by remember {
         mutableStateOf("Необязательно: скачайте AI-модель для локального увеличения x4.")
     }
@@ -66,25 +72,59 @@ private fun NeuroFotoScreen() {
     var mode by remember { mutableStateOf(EnhancementMode.PORTRAIT) }
 
     LaunchedEffect(context) {
-        if (ModelCatalog.file(context).isFile) {
-            modelBusy = true
-            modelMessage = "Найдена локальная модель, подключаем…"
-            try {
-                modelInference = withContext(Dispatchers.IO) {
-                    RealEsrganModel.open(context)
-                }
-                modelMessage = "Real-ESRGAN x4 подключена и готова к работе."
-            } catch (error: Exception) {
-                modelMessage = "Не удалось открыть сохранённую модель: ${error.message}"
-            } finally {
-                modelBusy = false
-            }
+        modelAvailable = ModelCatalog.file(context).isFile
+        if (modelAvailable) {
+            modelMessage = "Модель Real-ESRGAN x4 сохранена и будет подключаться для обработки."
         }
     }
 
-    // Do not close the ONNX session from composition disposal: a tile inference
-    // may still be running on Dispatchers.Default while Compose is leaving.
-    // The session is process-scoped and is released by the OS with the app process.
+    LaunchedEffect(context) {
+        WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWorkFlow(PhotoEnhancementWorker.UNIQUE_WORK_NAME)
+            .collect { workInfos ->
+                val info = workInfos.firstOrNull() ?: return@collect
+                when (info.state) {
+                    androidx.work.WorkInfo.State.ENQUEUED,
+                    androidx.work.WorkInfo.State.BLOCKED,
+                    androidx.work.WorkInfo.State.RUNNING -> {
+                        busy = true
+                        progress = info.progress.getFloat(PhotoEnhancementWorker.KEY_PROGRESS, 0f)
+                        message = "Обработка продолжается в фоне…"
+                    }
+                    androidx.work.WorkInfo.State.SUCCEEDED -> {
+                        busy = false
+                        progress = 1f
+                        if (handledTerminalWorkId != info.id) {
+                            handledTerminalWorkId = info.id
+                            val outputPath = info.outputData.getString(PhotoEnhancementWorker.KEY_OUTPUT_FILE)
+                            val processed = outputPath?.let {
+                                withContext(Dispatchers.IO) { BitmapFactory.decodeFile(it) }
+                            }
+                            if (processed != null) {
+                                result = processed
+                                val usedAi = info.outputData.getBoolean(PhotoEnhancementWorker.KEY_USED_AI, false)
+                                message = if (usedAi) "Готово · Real-ESRGAN x4 · обработка завершена в фоне"
+                                else "Готово · локальная обработка завершена в фоне"
+                            } else {
+                                message = "Обработка завершена, но результат не удалось открыть."
+                            }
+                        }
+                    }
+                    androidx.work.WorkInfo.State.FAILED -> {
+                        busy = false
+                        if (handledTerminalWorkId != info.id) {
+                            handledTerminalWorkId = info.id
+                            message = "Ошибка обработки: " +
+                                (info.outputData.getString(PhotoEnhancementWorker.KEY_ERROR) ?: "неизвестная ошибка")
+                        }
+                    }
+                    androidx.work.WorkInfo.State.CANCELLED -> {
+                        busy = false
+                        message = "Обработка отменена"
+                    }
+                }
+            }
+    }
 
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -209,7 +249,7 @@ private fun NeuroFotoScreen() {
                         color = Color.White
                     )
                     Text(
-                        if (modelInference != null) {
+                        if (modelAvailable) {
                             "Выбранный стиль применяется после AI-увеличения x4."
                         } else {
                             "Базовые режимы работают без скачивания модели."
@@ -286,7 +326,7 @@ private fun NeuroFotoScreen() {
                         style = MaterialTheme.typography.bodySmall
                     )
                     Button(
-                        enabled = !busy && !modelBusy && modelInference == null,
+                        enabled = !busy && !modelBusy && !modelAvailable,
                         onClick = {
                             modelBusy = true
                             modelProgress = 0f
