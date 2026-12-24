@@ -22,7 +22,7 @@ GitHub Actions runs all three checks on pushes and pull requests. After a succes
 - System Photo Picker and EXIF-aware, sampled image decoding.
 - Three local Kotlin enhancement modes: portrait smoothing, detail sharpening and color enhancement.
 - 256px tile geometry with 16px overlap, cancellation checks, progress callbacks and feathered tile compositing.
-- ONNX Runtime adapter for RGB NCHW float models.
+- ONNX Runtime adapter for RGB NCHW float models, including integer-scale outputs and bounded super-resolution composition.
 - MediaStore save to Pictures/NeuroFoto and FileProvider share flow.
 - Before/After comparison slider with haptic feedback.
 - Private model directory downloader with HTTPS-only URLs and mandatory SHA-256 verification.
@@ -30,7 +30,7 @@ GitHub Actions runs all three checks on pushes and pull requests. After a succes
 
 ## Important model integration note
 
-No ONNX model binary or model URL is bundled. ONNX models have different input/output tensor names, normalization, shape and licensing. Configure a verified model and matching inference adapter contract before advertising AI restoration. Until then the app uses its Kotlin fallback and works offline. The downloader is an explicit utility and does not run automatically.
+No ONNX model binary or model URL is enabled in the app. A Real-ESRGAN x4plus ONNX candidate and its published tensor contract/checksum are documented in [docs/onnx-model-integration.md](docs/onnx-model-integration.md). The model still requires an end-to-end Android inference test before activation. Until then the app uses its Kotlin fallback and works offline. The downloader is an explicit utility and does not run automatically.
 
 ## Privacy
 
