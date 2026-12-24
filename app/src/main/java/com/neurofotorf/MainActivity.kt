@@ -290,6 +290,16 @@ private fun NeuroFotoScreen() {
                             EnhancementMode.DENOISE,
                             "Убрать шум",
                             "Снижает зернистость и цветовой шум, стараясь сохранить границы объектов."
+                        ),
+                        Triple(
+                            EnhancementMode.DETAIL,
+                            "Микродетали",
+                            "Подчёркивает мелкие границы и текстуры без увеличения разрешения."
+                        ),
+                        Triple(
+                            EnhancementMode.QUALITY,
+                            "Тон и контраст",
+                            "Аккуратно усиливает контраст и насыщенность снимка."
                         )
                     ).forEach { (value, label, description) ->
                         Row(
