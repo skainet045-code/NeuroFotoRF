@@ -9,7 +9,7 @@ class PixelEnhancerTest {
     @Test
     fun qualityModePreservesPixelCountAndAlpha() {
         val input = intArrayOf(0x804080C0.toInt(), 0xFF808080.toInt())
-        val result = PixelEnhancer.process(input, 2, 1, EnhancementMode.QUALITY)
+        val result = PixelEnhancer.process(input, 2, 1, PixelEnhancementMode.QUALITY)
         assertEquals(2, result.size)
         assertEquals(0x80, result[0] ushr 24)
         assertEquals(0xFF, result[1] ushr 24)
@@ -22,14 +22,14 @@ class PixelEnhancerTest {
             0xFF000000.toInt(), 0xFF808080.toInt(), 0xFF000000.toInt(),
             0xFF000000.toInt(), 0xFF000000.toInt(), 0xFF000000.toInt()
         )
-        val result = PixelEnhancer.process(input, 3, 3, EnhancementMode.DETAIL)
+        val result = PixelEnhancer.process(input, 3, 3, PixelEnhancementMode.DETAIL)
         assertNotEquals(input[4], result[4])
     }
 
     @Test
     fun reportsProgressForEveryCompletedRow() {
         val progress = mutableListOf<Pair<Int, Int>>()
-        PixelEnhancer.process(intArrayOf(-1, -1, -1, -1), 2, 2, EnhancementMode.DENOISE) { done, total ->
+        PixelEnhancer.process(intArrayOf(-1, -1, -1, -1), 2, 2, PixelEnhancementMode.DENOISE) { done, total ->
             progress += done to total
         }
         assertEquals(listOf(1 to 2, 2 to 2), progress)
@@ -38,12 +38,12 @@ class PixelEnhancerTest {
     @Test
     fun cancellationStopsProcessing() {
         assertThrows(ProcessingCancelledException::class.java) {
-            PixelEnhancer.process(intArrayOf(-1), 1, 1, EnhancementMode.QUALITY, isCancelled = { true })
+            PixelEnhancer.process(intArrayOf(-1), 1, 1, PixelEnhancementMode.QUALITY, isCancelled = { true })
         }
     }
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectsMismatchedPixelBuffer() {
-        PixelEnhancer.process(intArrayOf(-1), 2, 2, EnhancementMode.QUALITY)
+        PixelEnhancer.process(intArrayOf(-1), 2, 2, PixelEnhancementMode.QUALITY)
     }
 }
