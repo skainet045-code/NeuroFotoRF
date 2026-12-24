@@ -20,6 +20,9 @@ fun interface TileInference {
         get() = 1
 
     fun run(tile: Bitmap, mode: EnhancementMode): Bitmap
+
+    /** Releases native model resources when the inference adapter is no longer needed. */
+    fun close() {}
 }
 
 /**
