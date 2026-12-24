@@ -115,9 +115,7 @@ class TiledOnnxProcessor(
                             clipped,
                             overlap * modelScale,
                             tile.left == 0,
-                            tile.top == 0,
-                            tile.right == source.width,
-                            tile.bottom == source.height
+                            tile.top == 0
                         )
                         try {
                             val destination = RectF(
@@ -195,9 +193,7 @@ private object FeatherBlend {
             for (x in 0 until width) {
                 var alpha = 255
                 if (!firstX && x < overlap) alpha = minOf(alpha, 255 * (x + 1) / overlap)
-                if (!lastX && x >= width - overlap) alpha = minOf(alpha, 255 * (width - x) / overlap)
                 if (!firstY && y < overlap) alpha = minOf(alpha, 255 * (y + 1) / overlap)
-                if (!lastY && y >= height - overlap) alpha = minOf(alpha, 255 * (height - y) / overlap)
                 pixels[y * width + x] =
                     (pixels[y * width + x] and 0x00FFFFFF) or (alpha shl 24)
             }
