@@ -82,9 +82,9 @@ private fun NeuroFotoScreen() {
         }
     }
 
-    DisposableEffect(modelInference) {
-        onDispose { modelInference?.close() }
-    }
+    // Do not close the ONNX session from composition disposal: a tile inference
+    // may still be running on Dispatchers.Default while Compose is leaving.
+    // The session is process-scoped and is released by the OS with the app process.
 
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
