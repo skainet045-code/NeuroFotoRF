@@ -17,6 +17,7 @@ fun interface TileInference { fun run(tile: Bitmap, mode: EnhancementMode): Bitm
 class TiledOnnxProcessor(private val inference: TileInference?=null, private val tileSize:Int=256, private val overlap:Int=16) {
     fun process(source:Bitmap,mode:EnhancementMode):Flow<Float> = flow {
         val tiles=TileGeometry.create(source.width,source.height,tileSize,overlap)
+        emit(0f)
         tiles.forEachIndexed { i,t ->
             currentCoroutineContext().ensureActive()
             val crop=Bitmap.createBitmap(source,t.left,t.top,t.width,t.height)
@@ -28,6 +29,7 @@ class TiledOnnxProcessor(private val inference: TileInference?=null, private val
 
     suspend fun processToBitmap(source:Bitmap,mode:EnhancementMode,onProgress:(Float)->Unit={}):Bitmap = withContext(Dispatchers.Default) {
         val tiles=TileGeometry.create(source.width,source.height,tileSize,overlap)
+        onProgress(0f)
         val out=Bitmap.createBitmap(source.width,source.height,Bitmap.Config.ARGB_8888)
         val canvas=Canvas(out); val paint=Paint(Paint.FILTER_BITMAP_FLAG)
         tiles.forEachIndexed { i,t ->
