@@ -69,7 +69,7 @@ class TiledOnnxProcessor(
     suspend fun processToBitmap(
         source: Bitmap,
         mode: EnhancementMode,
-        onProgress: (Float) -> Unit = {}
+        onProgress: suspend (Float) -> Unit = {}
     ): Bitmap = withContext(Dispatchers.Default) {
         val tiles = TileGeometry.create(source.width, source.height, tileSize, overlap)
         val dimensions = TiledOutputSize.calculate(
