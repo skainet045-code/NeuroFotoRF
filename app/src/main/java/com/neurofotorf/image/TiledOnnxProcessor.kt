@@ -1,7 +1,9 @@
 package com.neurofotorf.image
+
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.RectF
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -11,111 +13,258 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 
 enum class EnhancementMode { PORTRAIT, SUPER_SHARP_X2, COLOR }
-fun interface TileInference { fun run(tile: Bitmap, mode: EnhancementMode): Bitmap }
+
+fun interface TileInference {
+    /** Spatial output scale relative to the fixed-size model input. */
+    val scaleFactor: Int
+        get() = 1
+
+    fun run(tile: Bitmap, mode: EnhancementMode): Bitmap
+}
 
 /**
  * Processes fixed-size model inputs off the UI thread. Edge tiles are padded by
- * extending their last row/column, then clipped back to the source dimensions.
+ * extending their last row/column. Models may return a larger tile (for example
+ * 4x super-resolution); the final bitmap is bounded by maxOutputPixels.
  */
-class TiledOnnxProcessor(private val inference: TileInference?=null, private val tileSize:Int=256, private val overlap:Int=16) {
+class TiledOnnxProcessor(
+    private val inference: TileInference? = null,
+    private val tileSize: Int = 256,
+    private val overlap: Int = 16,
+    private val maxOutputPixels: Long = 24_000_000L
+) {
+    private val modelScale = inference?.scaleFactor ?: 1
+
     init {
         require(tileSize > 0 && overlap >= 0 && overlap * 2 < tileSize)
+        require(modelScale > 0)
+        require(tileSize <= Int.MAX_VALUE / modelScale) { "Model scale is too large" }
+        require(maxOutputPixels > 0)
     }
 
-    fun process(source:Bitmap,mode:EnhancementMode):Flow<Float> = flow {
-        val tiles=TileGeometry.create(source.width,source.height,tileSize,overlap)
+    fun process(source: Bitmap, mode: EnhancementMode): Flow<Float> = flow {
+        val tiles = TileGeometry.create(source.width, source.height, tileSize, overlap)
         emit(0f)
-        tiles.forEachIndexed { i,t ->
+        tiles.forEachIndexed { index, tile ->
             currentCoroutineContext().ensureActive()
-            val input=createPaddedTile(source,t,tileSize)
-            val enhanced=try { inference?.run(input,mode) ?: KotlinFallback.enhance(input,mode) } finally { input.recycle() }
-            require(enhanced.width == tileSize && enhanced.height == tileSize) {
-                "Tile inference must return a ${tileSize}x${tileSize} bitmap"
+            val input = createPaddedTile(source, tile, tileSize)
+            val enhanced = try {
+                inference?.run(input, mode) ?: KotlinFallback.enhance(input, mode)
+            } finally {
+                input.recycle()
             }
-            enhanced.recycle()
-            emit((i+1f)/tiles.size)
+            try {
+                requireExpectedSize(enhanced)
+            } finally {
+                enhanced.recycle()
+            }
+            emit((index + 1f) / tiles.size)
         }
     }.flowOn(Dispatchers.Default)
 
-    suspend fun processToBitmap(source:Bitmap,mode:EnhancementMode,onProgress:(Float)->Unit={}):Bitmap = withContext(Dispatchers.Default) {
-        val tiles=TileGeometry.create(source.width,source.height,tileSize,overlap)
+    suspend fun processToBitmap(
+        source: Bitmap,
+        mode: EnhancementMode,
+        onProgress: (Float) -> Unit = {}
+    ): Bitmap = withContext(Dispatchers.Default) {
+        val tiles = TileGeometry.create(source.width, source.height, tileSize, overlap)
+        val dimensions = TiledOutputSize.calculate(
+            source.width,
+            source.height,
+            modelScale,
+            maxOutputPixels
+        )
+        val targetScale = dimensions.scale
         onProgress(0f)
-        val out=Bitmap.createBitmap(source.width,source.height,Bitmap.Config.ARGB_8888)
-        val canvas=Canvas(out); val paint=Paint(Paint.FILTER_BITMAP_FLAG)
+
+        val output = Bitmap.createBitmap(
+            dimensions.width,
+            dimensions.height,
+            Bitmap.Config.ARGB_8888
+        )
+        val canvas = Canvas(output)
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+
         try {
-            tiles.forEachIndexed { i,t ->
+            tiles.forEachIndexed { index, tile ->
                 currentCoroutineContext().ensureActive()
-                val input=createPaddedTile(source,t,tileSize)
-                val enhanced=try { inference?.run(input,mode) ?: KotlinFallback.enhance(input,mode) } finally { input.recycle() }
+                val input = createPaddedTile(source, tile, tileSize)
+                val enhanced = try {
+                    inference?.run(input, mode) ?: KotlinFallback.enhance(input, mode)
+                } finally {
+                    input.recycle()
+                }
+
                 try {
-                    require(enhanced.width == tileSize && enhanced.height == tileSize) {
-                        "Tile inference must return a ${tileSize}x${tileSize} bitmap"
+                    requireExpectedSize(enhanced)
+                    val validWidth = tile.width * modelScale
+                    val validHeight = tile.height * modelScale
+                    val clipped = if (
+                        validWidth == enhanced.width && validHeight == enhanced.height
+                    ) {
+                        enhanced
+                    } else {
+                        Bitmap.createBitmap(enhanced, 0, 0, validWidth, validHeight)
                     }
-                    val clipped=if(t.width==tileSize && t.height==tileSize) enhanced
-                        else Bitmap.createBitmap(enhanced,0,0,t.width,t.height)
+
                     try {
-                        val blended=FeatherBlend.apply(clipped,overlap,t.left==0,t.top==0,t.right==source.width,t.bottom==source.height)
-                        try { canvas.drawBitmap(blended,t.left.toFloat(),t.top.toFloat(),paint) }
-                        finally { if(blended!==clipped) blended.recycle() }
-                    } finally { if(clipped!==enhanced) clipped.recycle() }
-                } finally { enhanced.recycle() }
-                onProgress((i+1f)/tiles.size)
+                        val blended = FeatherBlend.apply(
+                            clipped,
+                            overlap * modelScale,
+                            tile.left == 0,
+                            tile.top == 0,
+                            tile.right == source.width,
+                            tile.bottom == source.height
+                        )
+                        try {
+                            val destination = RectF(
+                                tile.left * targetScale,
+                                tile.top * targetScale,
+                                tile.right * targetScale,
+                                tile.bottom * targetScale
+                            )
+                            canvas.drawBitmap(blended, null, destination, paint)
+                        } finally {
+                            if (blended !== clipped) blended.recycle()
+                        }
+                    } finally {
+                        if (clipped !== enhanced) clipped.recycle()
+                    }
+                } finally {
+                    enhanced.recycle()
+                }
+                onProgress((index + 1f) / tiles.size)
             }
-            out
+            output
         } catch (error: Throwable) {
-            out.recycle()
+            output.recycle()
             throw error
         }
     }
 
-    private fun createPaddedTile(source:Bitmap,tile:Tile,size:Int):Bitmap {
-        val sourcePixels=IntArray(tile.width*tile.height)
-        source.getPixels(sourcePixels,0,tile.width,tile.left,tile.top,tile.width,tile.height)
-        val padded=IntArray(size*size)
-        for(y in 0 until size) {
-            val sy=minOf(y,tile.height-1)
-            for(x in 0 until size) {
-                val sx=minOf(x,tile.width-1)
-                padded[y*size+x]=sourcePixels[sy*tile.width+sx]
+    private fun requireExpectedSize(bitmap: Bitmap) {
+        val expected = tileSize * modelScale
+        require(bitmap.width == expected && bitmap.height == expected) {
+            "Tile inference must return a ${expected}x${expected} bitmap"
+        }
+    }
+
+    private fun createPaddedTile(source: Bitmap, tile: Tile, size: Int): Bitmap {
+        val sourcePixels = IntArray(tile.width * tile.height)
+        source.getPixels(
+            sourcePixels,
+            0,
+            tile.width,
+            tile.left,
+            tile.top,
+            tile.width,
+            tile.height
+        )
+        val padded = IntArray(size * size)
+        for (y in 0 until size) {
+            val sourceY = minOf(y, tile.height - 1)
+            for (x in 0 until size) {
+                val sourceX = minOf(x, tile.width - 1)
+                padded[y * size + x] =
+                    sourcePixels[sourceY * tile.width + sourceX]
             }
         }
-        return Bitmap.createBitmap(padded,size,size,Bitmap.Config.ARGB_8888)
+        return Bitmap.createBitmap(padded, size, size, Bitmap.Config.ARGB_8888)
     }
 }
+
 private object FeatherBlend {
-    fun apply(src:Bitmap,o:Int,firstX:Boolean,firstY:Boolean,lastX:Boolean,lastY:Boolean):Bitmap {
-        if(o==0 || (firstX&&firstY&&lastX&&lastY)) return src
-        val w=src.width; val h=src.height; val p=IntArray(w*h); src.getPixels(p,0,w,0,0,w,h)
-        for(y in 0 until h) for(x in 0 until w) {
-            var a=255
-            if(!firstX&&x<o) a=minOf(a,255*(x+1)/o)
-            if(!lastX&&x>=w-o) a=minOf(a,255*(w-x)/o)
-            if(!firstY&&y<o) a=minOf(a,255*(y+1)/o)
-            if(!lastY&&y>=h-o) a=minOf(a,255*(h-y)/o)
-            p[y*w+x]=(p[y*w+x] and 0x00FFFFFF) or (a shl 24)
+    fun apply(
+        source: Bitmap,
+        overlap: Int,
+        firstX: Boolean,
+        firstY: Boolean,
+        lastX: Boolean,
+        lastY: Boolean
+    ): Bitmap {
+        if (overlap == 0 || (firstX && firstY && lastX && lastY)) return source
+        val width = source.width
+        val height = source.height
+        val pixels = IntArray(width * height)
+        source.getPixels(pixels, 0, width, 0, 0, width, height)
+
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                var alpha = 255
+                if (!firstX && x < overlap) alpha = minOf(alpha, 255 * (x + 1) / overlap)
+                if (!lastX && x >= width - overlap) alpha = minOf(alpha, 255 * (width - x) / overlap)
+                if (!firstY && y < overlap) alpha = minOf(alpha, 255 * (y + 1) / overlap)
+                if (!lastY && y >= height - overlap) alpha = minOf(alpha, 255 * (height - y) / overlap)
+                pixels[y * width + x] =
+                    (pixels[y * width + x] and 0x00FFFFFF) or (alpha shl 24)
+            }
         }
-        return Bitmap.createBitmap(p,w,h,Bitmap.Config.ARGB_8888)
+        return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
     }
 }
+
 private object KotlinFallback {
-    fun enhance(src:Bitmap,mode:EnhancementMode):Bitmap {
-        val w=src.width; val h=src.height; val p=IntArray(w*h); src.getPixels(p,0,w,0,0,w,h); val out=IntArray(p.size)
-        for(y in 0 until h) for(x in 0 until w) {
-            val i=y*w+x; val c=p[i]; val a=c ushr 24
-            val r=(c ushr 16) and 255; val g=(c ushr 8) and 255; val b=c and 255
-            var sr=0; var sg=0; var sb=0; var n=0
-            for(dy in -1..1) for(dx in -1..1) { val xx=x+dx; val yy=y+dy
-                if(xx in 0 until w&&yy in 0 until h) { val v=p[yy*w+xx]; sr+=(v ushr 16) and 255; sg+=(v ushr 8) and 255; sb+=v and 255; n++ }
+    fun enhance(source: Bitmap, mode: EnhancementMode): Bitmap {
+        val width = source.width
+        val height = source.height
+        val pixels = IntArray(width * height)
+        source.getPixels(pixels, 0, width, 0, 0, width, height)
+        val output = IntArray(pixels.size)
+
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val index = y * width + x
+                val pixel = pixels[index]
+                val alpha = pixel ushr 24
+                val red = (pixel ushr 16) and 255
+                val green = (pixel ushr 8) and 255
+                val blue = pixel and 255
+                var sumRed = 0
+                var sumGreen = 0
+                var sumBlue = 0
+                var count = 0
+
+                for (dy in -1..1) for (dx in -1..1) {
+                    val xx = x + dx
+                    val yy = y + dy
+                    if (xx in 0 until width && yy in 0 until height) {
+                        val neighbor = pixels[yy * width + xx]
+                        sumRed += (neighbor ushr 16) and 255
+                        sumGreen += (neighbor ushr 8) and 255
+                        sumBlue += neighbor and 255
+                        count++
+                    }
+                }
+
+                val averageRed = sumRed / count
+                val averageGreen = sumGreen / count
+                val averageBlue = sumBlue / count
+                fun clamp(value: Float) = value.toInt().coerceIn(0, 255)
+
+                val adjusted = when (mode) {
+                    EnhancementMode.PORTRAIT -> intArrayOf(
+                        clamp(red * .75f + averageRed * .25f),
+                        clamp(green * .75f + averageGreen * .25f),
+                        clamp(blue * .75f + averageBlue * .25f)
+                    )
+                    EnhancementMode.SUPER_SHARP_X2 -> intArrayOf(
+                        clamp(red + (red - averageRed) * .8f),
+                        clamp(green + (green - averageGreen) * .8f),
+                        clamp(blue + (blue - averageBlue) * .8f)
+                    )
+                    EnhancementMode.COLOR -> {
+                        val luminance = .2126f * red + .7152f * green + .0722f * blue
+                        intArrayOf(
+                            clamp(luminance + (red - luminance) * 1.12f),
+                            clamp(luminance + (green - luminance) * 1.12f),
+                            clamp(luminance + (blue - luminance) * 1.12f)
+                        )
+                    }
+                }
+                output[index] = (alpha shl 24) or
+                    (adjusted[0] shl 16) or (adjusted[1] shl 8) or adjusted[2]
             }
-            val ar=sr/n; val ag=sg/n; val ab=sb/n
-            fun cl(v:Float)=v.toInt().coerceIn(0,255)
-            val q=when(mode) {
-                EnhancementMode.PORTRAIT -> intArrayOf(cl(r*.75f+ar*.25f),cl(g*.75f+ag*.25f),cl(b*.75f+ab*.25f))
-                EnhancementMode.SUPER_SHARP_X2 -> intArrayOf(cl(r+(r-ar)*.8f),cl(g+(g-ag)*.8f),cl(b+(b-ab)*.8f))
-                EnhancementMode.COLOR -> { val l=.2126f*r+.7152f*g+.0722f*b; intArrayOf(cl(l+(r-l)*1.12f),cl(l+(g-l)*1.12f),cl(l+(b-l)*1.12f)) }
-            }
-            out[i]=(a shl 24) or (q[0] shl 16) or (q[1] shl 8) or q[2]
         }
-        return Bitmap.createBitmap(out,w,h,Bitmap.Config.ARGB_8888)
+        return Bitmap.createBitmap(output, width, height, Bitmap.Config.ARGB_8888)
     }
 }
