@@ -19,4 +19,14 @@ class TileGeometryTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectsInvalidOverlap() { TileGeometry.create(100, 100, overlap = 128) }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsOverlapThatWouldOverflowIntegerMultiplication() {
+        TileGeometry.create(100, 100, tileSize = 256, overlap = Int.MAX_VALUE)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsNonPositiveTileSize() {
+        TileGeometry.create(100, 100, tileSize = 0)
+    }
 }
