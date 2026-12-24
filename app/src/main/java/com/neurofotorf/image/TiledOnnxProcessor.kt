@@ -39,7 +39,7 @@ class TiledOnnxProcessor(
     private val modelScale = inference?.scaleFactor ?: 1
 
     init {
-        require(tileSize > 0 && overlap >= 0 && overlap * 2 < tileSize)
+        require(tileSize > 0 && overlap >= 0 && overlap.toLong() * 2L < tileSize.toLong())
         require(modelScale > 0)
         require(tileSize <= Int.MAX_VALUE / modelScale) { "Model scale is too large" }
         require(maxOutputPixels > 0)
