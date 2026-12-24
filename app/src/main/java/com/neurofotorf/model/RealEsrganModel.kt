@@ -24,7 +24,10 @@ object RealEsrganModel {
             "Stored model checksum mismatch; download the model again"
         }
 
-        val options = OrtSession.SessionOptions()
+        val options = OrtSession.SessionOptions().apply {
+            // Avoid saturating mobile CPUs while preserving useful parallelism.
+            setIntraOpNumThreads(2)
+        }
         val session = try {
             OrtEnvironment.getEnvironment().createSession(modelFile.absolutePath, options)
         } finally {
