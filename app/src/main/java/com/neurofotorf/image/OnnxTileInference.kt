@@ -137,24 +137,29 @@ class OnnxTileInference(
                 val averageRed = sumRed / count
                 val averageGreen = sumGreen / count
                 val averageBlue = sumBlue / count
-                val adjusted = when (mode) {
-                    EnhancementMode.PORTRAIT -> intArrayOf(
-                        clamp(red * .92f + averageRed * .08f),
-                        clamp(green * .92f + averageGreen * .08f),
-                        clamp(blue * .92f + averageBlue * .08f)
-                    )
+                val adjustedRed: Int
+                val adjustedGreen: Int
+                val adjustedBlue: Int
+                when (mode) {
+                    EnhancementMode.PORTRAIT -> {
+                        adjustedRed = clamp(red * .92f + averageRed * .08f)
+                        adjustedGreen = clamp(green * .92f + averageGreen * .08f)
+                        adjustedBlue = clamp(blue * .92f + averageBlue * .08f)
+                    }
                     EnhancementMode.COLOR -> {
                         val luminance = .2126f * red + .7152f * green + .0722f * blue
-                        intArrayOf(
-                            clamp(luminance + (red - luminance) * 1.16f),
-                            clamp(luminance + (green - luminance) * 1.16f),
-                            clamp(luminance + (blue - luminance) * 1.16f)
-                        )
+                        adjustedRed = clamp(luminance + (red - luminance) * 1.16f)
+                        adjustedGreen = clamp(luminance + (green - luminance) * 1.16f)
+                        adjustedBlue = clamp(luminance + (blue - luminance) * 1.16f)
                     }
-                    EnhancementMode.SUPER_SHARP_X2 -> intArrayOf(red, green, blue)
+                    EnhancementMode.SUPER_SHARP_X2 -> {
+                        adjustedRed = red
+                        adjustedGreen = green
+                        adjustedBlue = blue
+                    }
                 }
                 output[index] = (pixel and 0xFF000000.toInt()) or
-                    (adjusted[0] shl 16) or (adjusted[1] shl 8) or adjusted[2]
+                    (adjustedRed shl 16) or (adjustedGreen shl 8) or adjustedBlue
             }
         }
 
