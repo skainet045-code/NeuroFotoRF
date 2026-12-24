@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 
-enum class EnhancementMode { PORTRAIT, SUPER_SHARP_X2, COLOR, DENOISE }
+enum class EnhancementMode { PORTRAIT, SUPER_SHARP_X2, COLOR, DENOISE, DETAIL, QUALITY }
 
 fun interface TileInference {
     /** Spatial output scale relative to the fixed-size model input. */
@@ -52,7 +52,7 @@ class TiledOnnxProcessor(
             currentCoroutineContext().ensureActive()
             val input = createPaddedTile(source, tile, tileSize)
             val enhanced = try {
-                if (mode == EnhancementMode.DENOISE) KotlinFallback.enhance(input, mode)
+                if (mode in setOf(EnhancementMode.DENOISE, EnhancementMode.DETAIL, EnhancementMode.QUALITY)) KotlinFallback.enhance(input, mode)
                     else inference?.run(input, mode) ?: KotlinFallback.enhance(input, mode)
             } finally {
                 input.recycle()
@@ -222,9 +222,15 @@ private object KotlinFallback {
         val height = source.height
         val pixels = IntArray(width * height)
         source.getPixels(pixels, 0, width, 0, 0, width, height)
-        if (mode == EnhancementMode.DENOISE) {
+        if (mode in setOf(EnhancementMode.DENOISE, EnhancementMode.DETAIL, EnhancementMode.QUALITY)) {
+            val pixelMode = when (mode) {
+                EnhancementMode.DENOISE -> PixelEnhancementMode.DENOISE
+                EnhancementMode.DETAIL -> PixelEnhancementMode.DETAIL
+                EnhancementMode.QUALITY -> PixelEnhancementMode.QUALITY
+                else -> error("Unexpected pixel filter mode")
+            }
             val denoised = PixelEnhancer.process(
-                pixels, width, height, PixelEnhancementMode.DENOISE
+                pixels, width, height, pixelMode
             )
             return Bitmap.createBitmap(denoised, width, height, Bitmap.Config.ARGB_8888)
         }
@@ -281,6 +287,11 @@ private object KotlinFallback {
                         adjustedRed = clamp(luminance + (red - luminance) * 1.12f)
                         adjustedGreen = clamp(luminance + (green - luminance) * 1.12f)
                         adjustedBlue = clamp(luminance + (blue - luminance) * 1.12f)
+                    }
+                    EnhancementMode.DENOISE, EnhancementMode.DETAIL, EnhancementMode.QUALITY -> {
+                        adjustedRed = red
+                        adjustedGreen = green
+                        adjustedBlue = blue
                     }
                 }
                 output[index] = (alpha shl 24) or
