@@ -29,9 +29,9 @@ object PixelEnhancer {
             for (x in 0 until width) {
                 val index = y * width + x
                 output[index] = when (mode) {
-                    EnhancementMode.DETAIL -> sharpen(source, width, height, x, y)
-                    EnhancementMode.DENOISE -> denoise(source, width, height, x, y)
-                    EnhancementMode.QUALITY -> improveQuality(source[index])
+                    PixelEnhancementMode.DETAIL -> sharpen(source, width, height, x, y)
+                    PixelEnhancementMode.DENOISE -> denoise(source, width, height, x, y)
+                    PixelEnhancementMode.QUALITY -> improveQuality(source[index])
                 }
             }
             onProgress(y + 1, height)
