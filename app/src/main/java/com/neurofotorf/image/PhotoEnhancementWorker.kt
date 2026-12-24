@@ -1,5 +1,6 @@
 package com.neurofotorf.image
 
+import android.app.ActivityManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -18,7 +19,6 @@ import java.io.File
 import java.io.FileOutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
 /**
@@ -61,18 +61,34 @@ class PhotoEnhancementWorker(
                 }
             }
 
+            val memoryClassMb = (applicationContext.getSystemService(Context.ACTIVITY_SERVICE)
+                as ActivityManager).memoryClass
+            // Larger tiles mean fewer ONNX invocations; keep a conservative tile on
+            // low-memory phones to avoid native-memory exhaustion.
+            val tileSize = when {
+                memoryClassMb >= 512 -> 256
+                memoryClassMb >= 384 -> 192
+                else -> 128
+            }
             val processor = if (inference != null) {
-                TiledOnnxProcessor(inference = inference, tileSize = 128, overlap = 8)
+                TiledOnnxProcessor(inference = inference, tileSize = tileSize, overlap = 8)
             } else {
                 TiledOnnxProcessor()
             }
 
+            var lastProgressPercent = -1
+            var lastNotificationPercent = -5
             val enhanced = processor.processToBitmap(decoded, mode) { fraction ->
                 val percent = (fraction * 100f).toInt().coerceIn(0, 100)
-                // Persist progress for the UI; this callback is invoked once per tile.
-                runBlocking { setProgress(workDataOf(KEY_PROGRESS to fraction)) }
-                if (percent == 100) {
-                    runBlocking { setForeground(createForegroundInfo(percent)) }
+                // WorkManager updates are suspend calls: don't block the inference thread
+                // with runBlocking for every tile.
+                if (percent != lastProgressPercent) {
+                    setProgress(workDataOf(KEY_PROGRESS to fraction))
+                    lastProgressPercent = percent
+                }
+                if (percent == 100 || percent - lastNotificationPercent >= 5) {
+                    setForeground(createForegroundInfo(percent))
+                    lastNotificationPercent = percent
                 }
             }
 
