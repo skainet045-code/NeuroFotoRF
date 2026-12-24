@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.neurofotorf.image.EnhancementMode
 import com.neurofotorf.image.TiledOnnxProcessor
+import com.neurofotorf.image.PhotoDecoder
 import com.neurofotorf.storage.PhotoStore
 import com.neurofotorf.ui.BeforeAfterSlider
 import kotlinx.coroutines.Dispatchers
@@ -45,7 +46,7 @@ private fun NeuroFotoScreen() {
     var mode by remember { mutableStateOf(EnhancementMode.PORTRAIT) }
     val picker= rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri:Uri? ->
         if(uri!=null) scope.launch {
-            val decoded=withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } }
+            val decoded=withContext(Dispatchers.IO) { PhotoDecoder.decode(context.contentResolver,uri) }
             original?.recycle(); result?.recycle(); original=decoded; result=null
             message=if(decoded==null) "Не удалось открыть изображение" else "Фото готово к обработке"
         }
