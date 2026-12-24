@@ -1,6 +1,7 @@
 package com.neurofotorf.image
 import android.graphics.Bitmap
 import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import java.nio.FloatBuffer
 
@@ -11,7 +12,7 @@ class OnnxTileInference(private val session:OrtSession,private val inputName:Str
         val b=FloatBuffer.allocate(3*w*h)
         for(c in 0..2) for(v in p) { val n=when(c){0->(v ushr 16) and 255;1->(v ushr 8) and 255;else->v and 255}; b.put(n/255f) }
         b.rewind()
-        OnnxTensor.createTensor(session.environment,b,longArrayOf(1,3,h.toLong(),w.toLong())).use { tensor ->
+        OnnxTensor.createTensor(OrtEnvironment.getEnvironment(),b,longArrayOf(1,3,h.toLong(),w.toLong())).use { tensor ->
             session.run(mapOf(inputName to tensor)).use { result ->
                 @Suppress("UNCHECKED_CAST") val data=result.get(outputName).get().value as Array<Array<Array<FloatArray>>>
                 val out=IntArray(w*h)
