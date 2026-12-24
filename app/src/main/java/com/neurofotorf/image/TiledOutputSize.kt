@@ -1,0 +1,46 @@
+package com.neurofotorf.image
+
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+data class TiledOutputDimensions(
+    val width: Int,
+    val height: Int,
+    val scale: Float
+)
+
+/**
+ * Keeps the assembled bitmap below a memory budget while preserving the model's
+ * full scale for smaller photos. Tiles are inferred at the model's native scale
+ * and only resized when they are composited onto the final bitmap.
+ */
+object TiledOutputSize {
+    fun calculate(
+        sourceWidth: Int,
+        sourceHeight: Int,
+        modelScale: Int,
+        maxOutputPixels: Long
+    ): TiledOutputDimensions {
+        require(sourceWidth > 0 && sourceHeight > 0)
+        require(modelScale > 0)
+        require(maxOutputPixels > 0)
+
+        val sourcePixels = sourceWidth.toDouble() * sourceHeight.toDouble()
+        var effectiveScale = minOf(
+            modelScale.toDouble(),
+            sqrt(maxOutputPixels.toDouble() / sourcePixels)
+        )
+        var outputWidth = (sourceWidth * effectiveScale).roundToInt().coerceAtLeast(1)
+        var outputHeight = (sourceHeight * effectiveScale).roundToInt().coerceAtLeast(1)
+
+        // Account for rounding at the image edges so the configured pixel budget
+        // is never exceeded.
+        while (outputWidth.toLong() * outputHeight.toLong() > maxOutputPixels) {
+            effectiveScale *= 0.999
+            outputWidth = (sourceWidth * effectiveScale).roundToInt().coerceAtLeast(1)
+            outputHeight = (sourceHeight * effectiveScale).roundToInt().coerceAtLeast(1)
+        }
+
+        return TiledOutputDimensions(outputWidth, outputHeight, effectiveScale.toFloat())
+    }
+}
