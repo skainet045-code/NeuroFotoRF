@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.neurofotorf.image.EnhancementMode
 import com.neurofotorf.image.PhotoDecoder
+import com.neurofotorf.image.PhotoEnhancementWorker
 import com.neurofotorf.model.ModelCatalog
 import com.neurofotorf.model.ModelDownloader
 import com.neurofotorf.model.RealEsrganModel
