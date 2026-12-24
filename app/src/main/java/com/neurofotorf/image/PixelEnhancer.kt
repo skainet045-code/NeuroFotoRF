@@ -3,7 +3,10 @@ package com.neurofotorf.image
 enum class PixelEnhancementMode {
     DETAIL,
     DENOISE,
-    QUALITY
+    QUALITY,
+    NATURAL_SHARP,
+    STRONG_SHARP,
+    VIBRANT
 }
 
 /**
@@ -29,7 +32,10 @@ object PixelEnhancer {
             for (x in 0 until width) {
                 val index = y * width + x
                 output[index] = when (mode) {
-                    PixelEnhancementMode.DETAIL -> sharpen(source, width, height, x, y)
+                    PixelEnhancementMode.DETAIL -> sharpen(source, width, height, x, y, 0.65f)
+                    PixelEnhancementMode.NATURAL_SHARP -> sharpen(source, width, height, x, y, 0.45f)
+                    PixelEnhancementMode.STRONG_SHARP -> sharpen(source, width, height, x, y, 1.25f)
+                    PixelEnhancementMode.VIBRANT -> improveVibrance(source[index])
                     PixelEnhancementMode.DENOISE -> denoise(source, width, height, x, y)
                     PixelEnhancementMode.QUALITY -> improveQuality(source[index])
                 }
@@ -39,10 +45,22 @@ object PixelEnhancer {
         return output
     }
 
-    private fun sharpen(src: IntArray, w: Int, h: Int, x: Int, y: Int): Int {
+    private fun sharpen(src: IntArray, w: Int, h: Int, x: Int, y: Int, amount: Float): Int {
         val center = src[y * w + x]
         val blur = neighborhoodAverage(src, w, h, x, y)
-        return combine(center, blur, amount = 0.65f)
+        return combine(center, blur, amount)
+    }
+
+    private fun improveVibrance(pixel: Int): Int {
+        val a = pixel ushr 24
+        val r = (pixel ushr 16) and 255
+        val g = (pixel ushr 8) and 255
+        val b = pixel and 255
+        val luma = 0.2126f * r + 0.7152f * g + 0.0722f * b
+        // Increase saturation more in muted colors, while avoiding excessive clipping.
+        val saturationBoost = 1.22f + (1f - (maxOf(r, g, b) - minOf(r, g, b)) / 255f) * 0.12f
+        fun channel(value: Int): Int = (luma + (value - luma) * saturationBoost).toInt().coerceIn(0, 255)
+        return argb(a, channel(r), channel(g), channel(b))
     }
 
     private fun denoise(src: IntArray, w: Int, h: Int, x: Int, y: Int): Int {
