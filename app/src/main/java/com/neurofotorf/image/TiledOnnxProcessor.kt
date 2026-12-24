@@ -252,28 +252,31 @@ private object KotlinFallback {
                 val averageBlue = sumBlue / count
                 fun clamp(value: Float) = value.toInt().coerceIn(0, 255)
 
-                val adjusted = when (mode) {
-                    EnhancementMode.PORTRAIT -> intArrayOf(
-                        clamp(red * .75f + averageRed * .25f),
-                        clamp(green * .75f + averageGreen * .25f),
-                        clamp(blue * .75f + averageBlue * .25f)
-                    )
-                    EnhancementMode.SUPER_SHARP_X2 -> intArrayOf(
-                        clamp(red + (red - averageRed) * .8f),
-                        clamp(green + (green - averageGreen) * .8f),
-                        clamp(blue + (blue - averageBlue) * .8f)
-                    )
+                // Keep channel calculations in scalar locals: allocating an
+                // IntArray for every pixel creates millions of short-lived objects.
+                val adjustedRed: Int
+                val adjustedGreen: Int
+                val adjustedBlue: Int
+                when (mode) {
+                    EnhancementMode.PORTRAIT -> {
+                        adjustedRed = clamp(red * .75f + averageRed * .25f)
+                        adjustedGreen = clamp(green * .75f + averageGreen * .25f)
+                        adjustedBlue = clamp(blue * .75f + averageBlue * .25f)
+                    }
+                    EnhancementMode.SUPER_SHARP_X2 -> {
+                        adjustedRed = clamp(red + (red - averageRed) * .8f)
+                        adjustedGreen = clamp(green + (green - averageGreen) * .8f)
+                        adjustedBlue = clamp(blue + (blue - averageBlue) * .8f)
+                    }
                     EnhancementMode.COLOR -> {
                         val luminance = .2126f * red + .7152f * green + .0722f * blue
-                        intArrayOf(
-                            clamp(luminance + (red - luminance) * 1.12f),
-                            clamp(luminance + (green - luminance) * 1.12f),
-                            clamp(luminance + (blue - luminance) * 1.12f)
-                        )
+                        adjustedRed = clamp(luminance + (red - luminance) * 1.12f)
+                        adjustedGreen = clamp(luminance + (green - luminance) * 1.12f)
+                        adjustedBlue = clamp(luminance + (blue - luminance) * 1.12f)
                     }
                 }
                 output[index] = (alpha shl 24) or
-                    (adjusted[0] shl 16) or (adjusted[1] shl 8) or adjusted[2]
+                    (adjustedRed shl 16) or (adjustedGreen shl 8) or adjustedBlue
             }
         }
         return Bitmap.createBitmap(output, width, height, Bitmap.Config.ARGB_8888)
