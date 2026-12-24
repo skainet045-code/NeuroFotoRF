@@ -9,21 +9,13 @@ object TileGeometry {
         require(overlap >= 0 && overlap < tileSize / 2) { "overlap must be in [0, tileSize/2)" }
 
         val stride = tileSize - overlap * 2
-        fun starts(length: Int): List<Int> {
-            if (length <= tileSize) return listOf(0)
-            val result = mutableListOf(0)
+        fun starts(length: Int): List<Int> = buildList {
+            var position = 0
             while (true) {
-                val previous = result.last()
-                if (previous + tileSize >= length) break
-                val candidate = previous + stride
-                val finalStart = length - tileSize
-                if (candidate + tileSize >= length) {
-                    if (finalStart != previous) result += finalStart
-                    break
-                }
-                result += candidate
+                add(position)
+                if (position + tileSize >= length) break
+                position += stride
             }
-            return result
         }
 
         return buildList {
