@@ -229,82 +229,15 @@ private object KotlinFallback {
         val height = source.height
         val pixels = IntArray(width * height)
         source.getPixels(pixels, 0, width, 0, 0, width, height)
-        if (mode in setOf(EnhancementMode.DENOISE, EnhancementMode.DETAIL, EnhancementMode.QUALITY)) {
-            val pixelMode = when (mode) {
-                EnhancementMode.DENOISE -> PixelEnhancementMode.DENOISE
-                EnhancementMode.DETAIL -> PixelEnhancementMode.DETAIL
-                EnhancementMode.QUALITY -> PixelEnhancementMode.QUALITY
-                else -> error("Unexpected pixel filter mode")
-            }
-            val denoised = PixelEnhancer.process(
-                pixels, width, height, pixelMode
-            )
-            return Bitmap.createBitmap(denoised, width, height, Bitmap.Config.ARGB_8888)
+        val pixelMode = when (mode) {
+            EnhancementMode.PORTRAIT -> PixelEnhancementMode.NATURAL_SHARP
+            EnhancementMode.SUPER_SHARP_X2 -> PixelEnhancementMode.STRONG_SHARP
+            EnhancementMode.COLOR -> PixelEnhancementMode.VIBRANT
+            EnhancementMode.DENOISE -> PixelEnhancementMode.DENOISE
+            EnhancementMode.DETAIL -> PixelEnhancementMode.DETAIL
+            EnhancementMode.QUALITY -> PixelEnhancementMode.QUALITY
         }
-        val output = IntArray(pixels.size)
-
-        for (y in 0 until height) {
-            for (x in 0 until width) {
-                val index = y * width + x
-                val pixel = pixels[index]
-                val alpha = pixel ushr 24
-                val red = (pixel ushr 16) and 255
-                val green = (pixel ushr 8) and 255
-                val blue = pixel and 255
-                var sumRed = 0
-                var sumGreen = 0
-                var sumBlue = 0
-                var count = 0
-
-                for (dy in -1..1) for (dx in -1..1) {
-                    val xx = x + dx
-                    val yy = y + dy
-                    if (xx in 0 until width && yy in 0 until height) {
-                        val neighbor = pixels[yy * width + xx]
-                        sumRed += (neighbor ushr 16) and 255
-                        sumGreen += (neighbor ushr 8) and 255
-                        sumBlue += neighbor and 255
-                        count++
-                    }
-                }
-
-                val averageRed = sumRed / count
-                val averageGreen = sumGreen / count
-                val averageBlue = sumBlue / count
-                fun clamp(value: Float) = value.toInt().coerceIn(0, 255)
-
-                // Keep channel calculations in scalar locals: allocating an
-                // IntArray for every pixel creates millions of short-lived objects.
-                val adjustedRed: Int
-                val adjustedGreen: Int
-                val adjustedBlue: Int
-                when (mode) {
-                    EnhancementMode.PORTRAIT -> {
-                        adjustedRed = clamp(red * .75f + averageRed * .25f)
-                        adjustedGreen = clamp(green * .75f + averageGreen * .25f)
-                        adjustedBlue = clamp(blue * .75f + averageBlue * .25f)
-                    }
-                    EnhancementMode.SUPER_SHARP_X2 -> {
-                        adjustedRed = clamp(red + (red - averageRed) * .8f)
-                        adjustedGreen = clamp(green + (green - averageGreen) * .8f)
-                        adjustedBlue = clamp(blue + (blue - averageBlue) * .8f)
-                    }
-                    EnhancementMode.COLOR -> {
-                        val luminance = .2126f * red + .7152f * green + .0722f * blue
-                        adjustedRed = clamp(luminance + (red - luminance) * 1.12f)
-                        adjustedGreen = clamp(luminance + (green - luminance) * 1.12f)
-                        adjustedBlue = clamp(luminance + (blue - luminance) * 1.12f)
-                    }
-                    EnhancementMode.DENOISE, EnhancementMode.DETAIL, EnhancementMode.QUALITY -> {
-                        adjustedRed = red
-                        adjustedGreen = green
-                        adjustedBlue = blue
-                    }
-                }
-                output[index] = (alpha shl 24) or
-                    (adjustedRed shl 16) or (adjustedGreen shl 8) or adjustedBlue
-            }
-        }
-        return Bitmap.createBitmap(output, width, height, Bitmap.Config.ARGB_8888)
+        val enhanced = PixelEnhancer.process(pixels, width, height, pixelMode)
+        return Bitmap.createBitmap(enhanced, width, height, Bitmap.Config.ARGB_8888)
     }
 }
