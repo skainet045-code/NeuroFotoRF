@@ -19,6 +19,7 @@ import java.io.File
 import java.io.FileOutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /**
@@ -115,9 +116,16 @@ class PhotoEnhancementWorker(
                 )
             )
         } catch (cancelled: CancellationException) {
-            // WorkManager may stop and reschedule this worker (for example after
-            // a system constraint change). Keep the durable input for its retry.
-            preserveInputForRetry = true
+            // Explicit user cancellation should release the input immediately.
+            // A system stop may be retried, so retain the source only when the
+            // persisted WorkInfo is not terminally CANCELLED. If the state cannot
+            // be read, preserve conservatively rather than breaking a retry.
+            preserveInputForRetry = withContext(NonCancellable + Dispatchers.IO) {
+                runCatching {
+                    androidx.work.WorkManager.getInstance(applicationContext)
+                        .getWorkInfoById(id).get()?.state != androidx.work.WorkInfo.State.CANCELLED
+                }.getOrDefault(true)
+            }
             throw cancelled
         } catch (error: Exception) {
             outputFile.delete()
