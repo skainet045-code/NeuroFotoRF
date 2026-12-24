@@ -77,7 +77,8 @@ class TiledOnnxProcessor(
             modelScale,
             maxOutputPixels
         )
-        val targetScale = dimensions.scale
+        val targetScaleX = dimensions.width.toFloat() / source.width
+        val targetScaleY = dimensions.height.toFloat() / source.height
         onProgress(0f)
 
         val output = Bitmap.createBitmap(
@@ -119,10 +120,10 @@ class TiledOnnxProcessor(
                         )
                         try {
                             val destination = RectF(
-                                tile.left * targetScale,
-                                tile.top * targetScale,
-                                tile.right * targetScale,
-                                tile.bottom * targetScale
+                                tile.left * targetScaleX,
+                                tile.top * targetScaleY,
+                                tile.right * targetScaleX,
+                                tile.bottom * targetScaleY
                             )
                             canvas.drawBitmap(blended, null, destination, paint)
                         } finally {
