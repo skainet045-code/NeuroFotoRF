@@ -1,6 +1,8 @@
 package com.neurofotorf.model
 
 import android.content.Context
+import android.graphics.Bitmap
+import com.neurofotorf.image.EnhancementMode
 import ai.onnxruntime.OnnxJavaType
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
@@ -58,12 +60,43 @@ object RealEsrganModel {
                 "Model must return a single image per inference"
             }
 
-            return OnnxTileInference(
+            val inference = OnnxTileInference(
                 session = session,
                 inputName = ModelCatalog.INPUT_NAME,
                 outputName = ModelCatalog.OUTPUT_NAME,
                 scaleFactor = ModelCatalog.SCALE_FACTOR
             )
+
+            // Run one real 128x128 CPU inference before declaring the model ready.
+            // This catches incompatible operators, tensor contracts and output layouts.
+            val probePixels = IntArray(128 * 128) { index ->
+                val x = index % 128
+                val y = index / 128
+                (0xFF shl 24) or (x shl 16) or (y shl 8) or ((x + y) / 2)
+            }
+            val probe = Bitmap.createBitmap(
+                probePixels, 128, 128, Bitmap.Config.ARGB_8888
+            )
+            try {
+                val output = inference.run(probe, EnhancementMode.SUPER_SHARP_X2)
+                try {
+                    require(
+                        output.width == 128 * ModelCatalog.SCALE_FACTOR &&
+                            output.height == 128 * ModelCatalog.SCALE_FACTOR
+                    ) { "Real-ESRGAN smoke test returned an unexpected output size" }
+                } finally {
+                    output.recycle()
+                }
+            } catch (error: Throwable) {
+                inference.close()
+                throw IllegalStateException(
+                    "Real-ESRGAN model failed its 128x128 inference smoke test",
+                    error
+                )
+            } finally {
+                probe.recycle()
+            }
+            return inference
         } catch (error: Throwable) {
             session.close()
             throw error
