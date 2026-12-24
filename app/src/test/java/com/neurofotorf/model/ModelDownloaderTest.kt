@@ -24,7 +24,7 @@ class ModelDownloaderTest {
             "../releases/model.onnx"
         )
 
-        assertEquals(URL("https://example.com/releases/model.onnx"), result)
+        assertEquals("https://example.com/releases/model.onnx", result.toString())
     }
 
     @Test(expected = IllegalArgumentException::class)
