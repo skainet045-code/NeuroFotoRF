@@ -64,4 +64,23 @@ class PixelEnhancerTest {
     fun rejectsMismatchedPixelBuffer() {
         PixelEnhancer.process(intArrayOf(-1), 2, 2, PixelEnhancementMode.QUALITY)
     }
+
+    @Test
+    fun naturalAndStrongSharpeningProduceVisibleDifferentStrengths() {
+        val input = IntArray(9) { 0xFF505050.toInt() }
+        input[4] = 0xFF787878.toInt()
+        val natural = PixelEnhancer.process(input, 3, 3, PixelEnhancementMode.NATURAL_SHARP)
+        val strong = PixelEnhancer.process(input, 3, 3, PixelEnhancementMode.STRONG_SHARP)
+        assertNotEquals(input[4], natural[4])
+        assertTrue((strong[4] ushr 16) > (natural[4] ushr 16))
+    }
+
+    @Test
+    fun vibranceBoostsMutedColor() {
+        val input = intArrayOf(0xFF786E64.toInt())
+        val result = PixelEnhancer.process(input, 1, 1, PixelEnhancementMode.VIBRANT)
+        assertNotEquals(input[0], result[0])
+        assertEquals(0xFF, result[0] ushr 24)
+    }
+
 }
