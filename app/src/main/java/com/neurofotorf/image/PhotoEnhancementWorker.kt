@@ -48,7 +48,7 @@ class PhotoEnhancementWorker(
         setForeground(createForegroundInfo(0))
         var source: Bitmap? = null
         var inference: OnnxTileInference? = null
-        try {
+        return try {
             val decoded = withContext(Dispatchers.IO) {
                 BitmapFactory.decodeFile(inputFile.absolutePath)
             } ?: return Result.failure(workDataOf(KEY_ERROR to "Не удалось открыть фото"))
