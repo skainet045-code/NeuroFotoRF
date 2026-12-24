@@ -8,7 +8,7 @@ object TileGeometry {
     fun create(width: Int, height: Int, tileSize: Int = 256, overlap: Int = 16): List<Tile> {
         require(width > 0 && height > 0)
         require(tileSize > 0 && overlap >= 0 && overlap * 2 < tileSize)
-        val stride = tileSize - overlap * 2
+        val stride = tileSize - overlap
         fun starts(length: Int): List<Int> = buildList {
             var p = 0
             while (true) { add(p); if (p + tileSize >= length) break; p += stride }
