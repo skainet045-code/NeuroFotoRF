@@ -12,6 +12,22 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
+/** Atomically installs a verified download while retaining the previous model on failure. */
+internal fun installDownloadedModel(temporary: File, target: File, backup: File) {
+    var previousModelMoved = false
+    try {
+        if (backup.exists()) check(backup.delete()) { "Could not remove a stale model backup" }
+        if (target.exists()) {
+            check(target.renameTo(backup)) { "Could not preserve the previous model file" }
+            previousModelMoved = true
+        }
+        check(temporary.renameTo(target)) { "Could not finalize model file" }
+        if (previousModelMoved) { backup.delete(); previousModelMoved = false }
+    } catch (error: Throwable) {
+        if (previousModelMoved && !target.exists()) backup.renameTo(target)
+        throw error
+    }
+}
 internal fun resolveHttpsRedirect(baseUrl: URL, location: String): URL {
     require(location.isNotBlank()) { "Redirect response did not include a Location header" }
     return URL(baseUrl, location).also { nextUrl ->
@@ -38,7 +54,6 @@ class ModelDownloader(
         val backup = File(directory, "$fileName.previous")
         val coroutineContext = currentCoroutineContext()
         var connection: HttpURLConnection? = null
-        var previousModelMoved = false
 
         try {
             connection = openHttpsConnection(URL(url))
@@ -73,26 +88,10 @@ class ModelDownloader(
                 "Model checksum mismatch"
             }
 
-            // Keep the installed model recoverable until the verified download
-            // has been moved into place successfully.
-            if (backup.exists()) check(backup.delete()) {
-                "Could not remove a stale model backup"
-            }
-            if (target.exists()) {
-                check(target.renameTo(backup)) { "Could not preserve the previous model file" }
-                previousModelMoved = true
-            }
-            check(temporary.renameTo(target)) { "Could not finalize model file" }
-            if (previousModelMoved) {
-                backup.delete()
-                previousModelMoved = false
-            }
+            installDownloadedModel(temporary, target, backup)
             emit(1f)
         } catch (error: Throwable) {
             temporary.delete()
-            if (previousModelMoved && !target.exists()) {
-                backup.renameTo(target)
-            }
             throw error
         } finally {
             connection?.disconnect()
