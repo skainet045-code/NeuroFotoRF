@@ -52,6 +52,15 @@ class DamageCandidateDetectorTest {
         assertEquals(0, result.candidatePixels)
     }
 
+    @Test
+    fun tinyImageReturnsEmptyMaskInsteadOfFailing() {
+        val result = DamageCandidateDetector.detectPixels(
+            intArrayOf(0xff000000.toInt(), 0xffffffff.toInt()), 1, 2
+        )
+        assertEquals(2, result.mask.size)
+        assertEquals(0, result.candidatePixels)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsMismatchedPixelBuffer() {
         DamageCandidateDetector.detectPixels(IntArray(10), 5, 5)
