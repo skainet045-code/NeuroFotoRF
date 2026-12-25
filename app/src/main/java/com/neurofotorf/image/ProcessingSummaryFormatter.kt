@@ -11,7 +11,7 @@ object ProcessingSummaryFormatter {
         "lama" to "восстановление"
     )
 
-    fun format(summary: String): String {
+    fun format(summary: String, executionProvider: String? = null): String {
         if (summary.isBlank()) return ""
         val values = summary.split(';').mapNotNull { item ->
             val separator = item.indexOf('=')
@@ -27,7 +27,14 @@ object ProcessingSummaryFormatter {
         val total = values.filterKeys { it in labels }.values.fold(0L) { acc, value ->
             if (Long.MAX_VALUE - acc < value) Long.MAX_VALUE else acc + value
         }
-        return "Время этапов: ${details.joinToString(" · ")} · всего ${formatDuration(total)}"
+        val providerLabel = when (executionProvider?.uppercase(java.util.Locale.ROOT)) {
+            "NNAPI" -> "ускоритель NNAPI"
+            "XNNPACK" -> "CPU XNNPACK"
+            "CPU" -> "CPU"
+            else -> null
+        }
+        val providerDetail = providerLabel?.let { " · движок $it" }.orEmpty()
+        return "Время этапов: ${details.joinToString(" · ")} · всего ${formatDuration(total)}$providerDetail"
     }
 
     private fun formatDuration(milliseconds: Long): String =
