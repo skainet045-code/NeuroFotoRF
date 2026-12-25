@@ -64,6 +64,7 @@ private fun NeuroFotoScreen() {
     var modelBusy by remember { mutableStateOf(false) }
     var modelProgress by remember { mutableFloatStateOf(0f) }
     var modelAvailable by remember { mutableStateOf(false) }
+    var modelChecking by remember { mutableStateOf(true) }
     var handledTerminalWorkId by remember { mutableStateOf<UUID?>(null) }
     var modelMessage by remember {
         mutableStateOf("Скачайте AI-модель для нейросетевого увеличения разрешения.")
@@ -95,6 +96,7 @@ private fun NeuroFotoScreen() {
             }
         }
         modelAvailable = installedModelIsUsable
+        modelChecking = false
         modelMessage = if (installedModelIsUsable) {
             "Модель Real-ESRGAN x4 проверена и готова: каждый режим сначала выполняет нейросетевое увеличение, затем применяет выбранную настройку."
         } else {
@@ -400,7 +402,7 @@ private fun NeuroFotoScreen() {
                         style = MaterialTheme.typography.bodySmall
                     )
                     Button(
-                        enabled = !busy && !modelBusy && !modelAvailable,
+                        enabled = !busy && !modelBusy && !modelChecking && !modelAvailable,
                         onClick = {
                             modelBusy = true
                             modelProgress = 0f
@@ -431,6 +433,7 @@ private fun NeuroFotoScreen() {
                     ) {
                         Text(
                             when {
+                                modelChecking -> "Проверяем AI-модель…"
                                 modelBusy -> "Подключаем модель…"
                                 modelAvailable -> "AI-модель подключена"
                                 else -> "Скачать AI-модель · ~64 МБ"
