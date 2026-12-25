@@ -67,8 +67,8 @@ class ModelDownloadManagerIntegrationTest {
 
         ModelDownloadManager.forTesting(directory, connectionFactory = { connection }).download(model).toList()
 
-        assertEquals("bytes=5-", connection.requestProperties["Range"])
-        assertEquals("\"revision-1\"", connection.requestProperties["If-Range"])
+        assertEquals("bytes=5-", connection.capturedRequestHeaders["Range"])
+        assertEquals("\"revision-1\"", connection.capturedRequestHeaders["If-Range"])
         assertArrayEquals(bytes, File(directory, model.fileName).readBytes())
     }
 
@@ -87,7 +87,7 @@ class ModelDownloadManagerIntegrationTest {
 
         ModelDownloadManager.forTesting(directory, connectionFactory = { connection }).download(model).toList()
 
-        assertEquals("bytes=12-", connection.requestProperties["Range"])
+        assertEquals("bytes=12-", connection.capturedRequestHeaders["Range"])
         assertArrayEquals(bytes, File(directory, model.fileName).readBytes())
     }
 
@@ -191,7 +191,7 @@ class ModelDownloadManagerIntegrationTest {
         private val body: ByteArray,
         private val headers: Map<String, String>
     ) : HttpURLConnection(url) {
-        val requestProperties = mutableMapOf<String, String>()
+        val capturedRequestHeaders = mutableMapOf<String, String>()
 
         override fun connect() = Unit
 
@@ -212,7 +212,7 @@ class ModelDownloadManagerIntegrationTest {
         override fun getInputStream() = ByteArrayInputStream(body)
 
         override fun setRequestProperty(key: String, value: String) {
-            requestProperties[key] = value
+            capturedRequestHeaders[key] = value
         }
     }
 
