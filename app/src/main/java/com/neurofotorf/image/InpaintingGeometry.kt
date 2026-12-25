@@ -10,6 +10,19 @@ data class IntRect(val left: Int, val top: Int, val right: Int, val bottom: Int)
 
 /** Geometry helpers for mapping a painted mask to LaMa's fixed 512px crop. */
 object InpaintingGeometry {
+    /**
+     * Large masks need less surrounding context so a greater fraction of LaMa's
+     * fixed 512px input represents the missing area. Small defects retain the
+     * wider context that helps the model continue nearby texture.
+     */
+    fun contextScaleFor(bounds: IntRect, imageWidth: Int, imageHeight: Int): Float {
+        require(imageWidth > 0 && imageHeight > 0)
+        require(bounds.right <= imageWidth && bounds.bottom <= imageHeight)
+        val damageSide = maxOf(bounds.width, bounds.height)
+        val shortImageSide = minOf(imageWidth, imageHeight)
+        return if (damageSide.toFloat() / shortImageSide >= 0.45f) 1.15f else 1.5f
+    }
+
     fun maskBounds(mask: ByteArray, width: Int, height: Int): IntRect? {
         require(width > 0 && height > 0)
         require(mask.size == Math.multiplyExact(width, height))
