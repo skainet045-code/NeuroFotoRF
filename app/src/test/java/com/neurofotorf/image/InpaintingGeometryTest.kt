@@ -2,6 +2,7 @@ package com.neurofotorf.image
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InpaintingGeometryTest {
@@ -55,9 +56,10 @@ class InpaintingGeometryTest {
         // merely that the outermost tile edges match the region bounds.
         for (y in region.top until region.bottom) {
             for (x in region.left until region.right) {
-                assert(tiles.any { x >= it.left && x < it.right && y >= it.top && y < it.bottom }) {
-                    "Uncovered source pixel ($x, $y)"
-                }
+                assertTrue(
+                    "Uncovered source pixel ($x, $y)",
+                    tiles.any { x >= it.left && x < it.right && y >= it.top && y < it.bottom }
+                )
             }
         }
     }
