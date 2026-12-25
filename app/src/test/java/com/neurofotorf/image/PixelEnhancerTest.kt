@@ -28,16 +28,23 @@ class PixelEnhancerTest {
     }
 
     @Test
-    fun sharpeningPreservesOriginalAlphaChannel() {
+    fun allSharpeningModesPreserveOriginalAlphaChannel() {
         val input = intArrayOf(
             0x10000000, 0x20000000, 0x30000000,
             0x40808080, 0x80787878.toInt(), 0xA0000000.toInt(),
             0xB0000000.toInt(), 0xC0000000.toInt(), 0xD0000000.toInt()
         )
-        val result = PixelEnhancer.process(input, 3, 3, PixelEnhancementMode.STRONG_SHARP)
+        val sharpeningModes = listOf(
+            PixelEnhancementMode.DETAIL,
+            PixelEnhancementMode.NATURAL_SHARP,
+            PixelEnhancementMode.STRONG_SHARP
+        )
 
-        input.indices.forEach { index ->
-            assertEquals(input[index] ushr 24, result[index] ushr 24)
+        sharpeningModes.forEach { mode ->
+            val result = PixelEnhancer.process(input, 3, 3, mode)
+            input.indices.forEach { index ->
+                assertEquals("$mode changed alpha at pixel $index", input[index] ushr 24, result[index] ushr 24)
+            }
         }
     }
 
