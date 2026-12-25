@@ -1,6 +1,6 @@
 # Model artifact verification
 
-The active catalogue currently contains one downloadable model: **Real-ESRGAN x4plus, FP32 ONNX**. The app does not download arbitrary ONNX files; the model ID resolves to a pinned catalogue entry.
+The active catalogue currently contains one downloadable model: **Real-ESRGAN x4plus, FP32 ONNX**. The app does not download arbitrary ONNX files; the model ID resolves to a pinned catalogue entry in `ModelCatalog.kt`. Keep that Kotlin catalogue and `docs/model-manifest.json` synchronized in the same reviewed commit.
 
 ## Trusted artifact identity
 
