@@ -1,6 +1,6 @@
 package com.neurofotorf.image
 
-/** Model-independent CIE Lab postprocessing for photo colorization. */
+/** CIE Lab luminance/chroma conversion shared by colorization models. */
 object LabColorization {
     data class Luminance(val width: Int, val height: Int, val values: FloatArray)
 
@@ -8,40 +8,96 @@ object LabColorization {
         require(width > 0 && height > 0 && width.toLong() * height == argb.size.toLong()) {
             "Pixel dimensions do not match the input"
         }
-        val lightness = FloatArray(argb.size)
-        for (i in argb.indices) {
-            val pixel = argb[i]
-            val r = srgbToLinear((pixel ushr 16 and 0xff) / 255.0)
-            val g = srgbToLinear((pixel ushr 8 and 0xff) / 255.0)
-            val b = srgbToLinear((pixel and 0xff) / 255.0)
-            val y = 0.2126729 * r + 0.7151522 * g + 0.0721750 * b
-            lightness[i] = (116.0 * labF(y / D65_Y) - 16.0).toFloat().coerceIn(0f, 100f)
-        }
-        return Luminance(width, height, lightness)
+        return Luminance(width, height, FloatArray(argb.size) { luminance(argb[it]) })
     }
 
-    /** Combines source L-star with predicted a-star and b-star channels, all row-major. */
+    /** Creates the neutral-gray RGB input expected by DDColor from source L*. */
+    fun neutralGrayPixels(argb: IntArray, width: Int, height: Int): IntArray {
+        val l = extractLuminance(argb, width, height)
+        return IntArray(argb.size) { index ->
+            val fy = (l.values[index].toDouble() + 16.0) / 116.0
+            val channel = (linearToSrgb(labInverse(fy)) * 255.0).toInt().coerceIn(0, 255)
+            (0xff shl 24) or (channel shl 16) or (channel shl 8) or channel
+        }
+    }
+
+    /** Combines source L* with predicted a*/b* channels of identical dimensions. */
     fun applyChroma(luminance: Luminance, a: FloatArray, b: FloatArray): IntArray {
         val count = luminance.width.toLong() * luminance.height
         require(count == luminance.values.size.toLong() && count == a.size.toLong() && count == b.size.toLong()) {
             "Lab channel dimensions do not match"
         }
         return IntArray(luminance.values.size) { index ->
-            val l = luminance.values[index].toDouble().coerceIn(0.0, 100.0)
-            val aa = a[index].takeIf { it.isFinite() }?.toDouble()?.coerceIn(-128.0, 127.0) ?: 0.0
-            val bb = b[index].takeIf { it.isFinite() }?.toDouble()?.coerceIn(-128.0, 127.0) ?: 0.0
-            val fy = (l + 16.0) / 116.0
-            val x = D65_X * labInverse(fy + aa / 500.0)
-            val y = D65_Y * labInverse(fy)
-            val z = D65_Z * labInverse(fy - bb / 200.0)
-            val red = 3.2404542 * x - 1.5371385 * y - 0.4985314 * z
-            val green = -0.9692660 * x + 1.8760108 * y + 0.0415560 * z
-            val blue = 0.0556434 * x - 0.2040259 * y + 1.0572252 * z
-            val ri = (linearToSrgb(red) * 255.0).toInt().coerceIn(0, 255)
-            val gi = (linearToSrgb(green) * 255.0).toInt().coerceIn(0, 255)
-            val bi = (linearToSrgb(blue) * 255.0).toInt().coerceIn(0, 255)
-            (0xff shl 24) or (ri shl 16) or (gi shl 8) or bi
+            labToArgb(luminance.values[index], a[index], b[index])
         }
+    }
+
+    /** Colorizes one source row while sampling the lower-resolution DDColor a/b planes bilinearly. */
+    fun colorizeRow(
+        sourceRow: IntArray,
+        rowIndex: Int,
+        imageWidth: Int,
+        imageHeight: Int,
+        a: FloatArray,
+        b: FloatArray,
+        chromaWidth: Int,
+        chromaHeight: Int
+    ): IntArray {
+        require(imageWidth > 0 && imageHeight > 0 && rowIndex in 0 until imageHeight)
+        require(sourceRow.size == imageWidth)
+        val chromaCount = chromaWidth.toLong() * chromaHeight
+        require(chromaWidth > 0 && chromaHeight > 0 &&
+            chromaCount == a.size.toLong() && chromaCount == b.size.toLong()) {
+            "Predicted chroma dimensions do not match"
+        }
+        return IntArray(imageWidth) { x ->
+            val modelX = ((x + 0.5) * chromaWidth / imageWidth - 0.5)
+                .coerceIn(0.0, (chromaWidth - 1).toDouble())
+            val modelY = ((rowIndex + 0.5) * chromaHeight / imageHeight - 0.5)
+                .coerceIn(0.0, (chromaHeight - 1).toDouble())
+            val aa = sample(a, chromaWidth, chromaHeight, modelX, modelY)
+            val bb = sample(b, chromaWidth, chromaHeight, modelX, modelY)
+            labToArgb(luminance(sourceRow[x]), aa, bb)
+        }
+    }
+
+    private fun sample(values: FloatArray, width: Int, height: Int, x: Double, y: Double): Float {
+        val x0 = x.toInt()
+        val y0 = y.toInt()
+        val x1 = minOf(x0 + 1, width - 1)
+        val y1 = minOf(y0 + 1, height - 1)
+        val dx = x - x0
+        val dy = y - y0
+        fun value(px: Int, py: Int) = values[py * width + px]
+            .takeIf { it.isFinite() }?.toDouble() ?: 0.0
+        val top = value(x0, y0) * (1.0 - dx) + value(x1, y0) * dx
+        val bottom = value(x0, y1) * (1.0 - dx) + value(x1, y1) * dx
+        return (top * (1.0 - dy) + bottom * dy).toFloat()
+    }
+
+    private fun luminance(pixel: Int): Float {
+        val r = srgbToLinear((pixel ushr 16 and 0xff) / 255.0)
+        val g = srgbToLinear((pixel ushr 8 and 0xff) / 255.0)
+        val b = srgbToLinear((pixel and 0xff) / 255.0)
+        val y = 0.2126729 * r + 0.7151522 * g + 0.0721750 * b
+        return (116.0 * labF(y / D65_Y) - 16.0).toFloat().coerceIn(0f, 100f)
+    }
+
+    private fun labToArgb(lightness: Float, a: Float, b: Float): Int {
+        val l = lightness.toDouble().coerceIn(0.0, 100.0)
+        val aa = a.takeIf { it.isFinite() }?.toDouble()?.coerceIn(-128.0, 127.0) ?: 0.0
+        val bb = b.takeIf { it.isFinite() }?.toDouble()?.coerceIn(-128.0, 127.0) ?: 0.0
+        val fy = (l + 16.0) / 116.0
+        val x = D65_X * labInverse(fy + aa / 500.0)
+        val y = D65_Y * labInverse(fy)
+        val z = D65_Z * labInverse(fy - bb / 200.0)
+        val red = 3.2404542 * x - 1.5371385 * y - 0.4985314 * z
+        val green = -0.9692660 * x + 1.8760108 * y + 0.0415560 * z
+        val blue = 0.0556434 * x - 0.2040259 * y + 1.0572252 * z
+        val ri = (linearToSrgb(red) * 255.0).toInt().coerceIn(0, 255)
+        val gi = (linearToSrgb(green) * 255.0).toInt().coerceIn(0, 255)
+        val bi = (linearToSrgb(blue) * 255.0).toInt().coerceIn(0, 255)
+        return (0xff shl 24) or (ri shl 16) or (gi shl 8) or bi
     }
 
     private fun srgbToLinear(value: Double): Double =
