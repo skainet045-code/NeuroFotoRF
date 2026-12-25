@@ -184,3 +184,27 @@ com.neurofotorf
 - Размерные проверки выполняются без Long overflow; Yandex/GitHub/GitFlic URL не подменяются вымышленными адресами.
 - Unit tests покрывают парсер Content-Range и стратегию append/restart/reject.
 - CI выполняет debug build, unit tests и lint. Физические Android-устройства требуются отдельно для подтверждения NNAPI/XNNPACK, provider fallback, времени и памяти.
+
+
+## Stage 2 — Real-ESRGAN tiled inference
+
+### Data path
+
+1. `ImageTiler` creates deterministic row-major tile rectangles with a configurable overlap (worker currently uses 8 px).
+2. Edge tiles are padded by repeating the final row/column so the ONNX graph always receives a fixed square tensor.
+3. `RgbNchwTensor` converts ARGB_8888 to a direct float32 RGB planar NCHW buffer in [0,1].
+4. `OnnxTileInference` runs one tile through the validated Real-ESRGAN session, checks float32 output shape and converts NCHW RGB back to ARGB_8888.
+5. The compositor crops padding, feather-blends incoming left/top overlap edges and places each tile into the final bitmap.
+6. Each input/output/intermediate tile bitmap and ONNX tensor/result is released in a `finally`/ `use` scope. The Worker owns the single session and closes it after the job; no second model session is opened during tile processing.
+
+### Provider fallback and tensor contract
+
+`RealEsrganModel.open` tries NNAPI (Android 8.1+), XNNPACK, then CPU. Each candidate session is checked against the graph metadata and a smoke inference. If validation fails, `OrtSessionProviderFallback` closes that candidate before opening the next provider. A successfully opened session is returned to the Worker and closed there.
+
+Input contract: `input: float32[1,3,H,W]`, RGB, NCHW, normalized [0,1]. Output contract: `output: float32[1,3,4H,4W]`, RGB, NCHW, normalized [0,1]. The exported model must support the configured dynamic tile dimensions; metadata and smoke inference are checked before activation.
+
+### Important memory/output limitation
+
+Tiling bounds the model's per-inference activation memory, but it does not by itself make a 50 MP ×4 output fit into one Android `Bitmap`. The current app still assembles a single ARGB_8888 output bitmap with a heap-class-derived pixel budget. `TiledOutputSize` may therefore resample the native x4 tile results before assembly. The Worker now reports both model scale and actual final output scale/dimensions; UI no longer claims the saved file is x4 when it has been reduced to fit the memory budget.
+
+The photo picker currently decodes to a maximum longest dimension of 4096 px before processing. Thus this implementation is a memory-bounded tiled inference path, not yet a full-resolution streaming 50 MP → 200 MP/800 MP export pipeline. Do not market it as lossless full-resolution x4 for every input size. A future streaming encoder/output container is needed to preserve full x4 at those sizes without allocating a giant bitmap.
