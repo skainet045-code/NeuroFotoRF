@@ -35,6 +35,18 @@ class RgbNchwTensorTest {
         assertEquals(0, output.position())
     }
 
+    @Test
+    fun outputBufferReadsFromCurrentPositionWithoutMutatingIt() {
+        val output = FloatBuffer.wrap(floatArrayOf(-1f, 0.5f, 0.25f, 1f)).apply {
+            position(1)
+        }
+
+        val pixels = RgbNchwTensor.toArgbPixels(output, width = 1, height = 1)
+
+        assertEquals(0xFF8040FF.toInt(), pixels.single())
+        assertEquals(1, output.position())
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun outputBufferRejectsWrongElementCount() {
         RgbNchwTensor.toArgbPixels(FloatBuffer.wrap(floatArrayOf(0f, 0f, 0f)), 2, 1)
