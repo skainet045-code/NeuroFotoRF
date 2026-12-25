@@ -254,10 +254,28 @@ private fun NeuroFotoScreen() {
                             modelAvailable = false
                             modelMessage = "AI-модель повреждена или несовместима. Скачайте её заново."
                         }
+                        val outputScale = info.outputData.getFloat(
+                            PhotoEnhancementWorker.KEY_OUTPUT_SCALE,
+                            1f
+                        )
+                        val modelScale = info.outputData.getInt(
+                            PhotoEnhancementWorker.KEY_MODEL_SCALE,
+                            1
+                        )
+                        val outputDimensions = "%d×%d".format(
+                            info.outputData.getInt(PhotoEnhancementWorker.KEY_OUTPUT_WIDTH, processed.width),
+                            info.outputData.getInt(PhotoEnhancementWorker.KEY_OUTPUT_HEIGHT, processed.height)
+                        )
+                        val scaleLabel = "%.2f×".format(outputScale)
                         message = when {
-                            usedAi -> "Готово · Real-ESRGAN x4 · обработка завершена в фоне"
-                            !modelWarning.isNullOrBlank() -> "Готово · локальная обработка. AI-модель не прошла проверку — её можно скачать заново."
-                            else -> "Готово · локальная обработка завершена в фоне"
+                            usedAi && outputScale + 0.01f < modelScale ->
+                                "Готово · Real-ESRGAN обработал тайлы в x$modelScale, итоговый размер ограничен памятью: $scaleLabel ($outputDimensions)."
+                            usedAi ->
+                                "Готово · Real-ESRGAN x$modelScale · $outputDimensions · обработка завершена в фоне"
+                            !modelWarning.isNullOrBlank() ->
+                                "Готово · локальные фильтры · итоговый масштаб $scaleLabel ($outputDimensions). AI-модель не прошла проверку — её можно скачать заново."
+                            else ->
+                                "Готово · локальная обработка · итоговый масштаб $scaleLabel ($outputDimensions)"
                         }
                     } else {
                         message = "Обработка завершена, но результат не удалось открыть."
