@@ -65,6 +65,16 @@ class OnnxTileInference(
                 val outputPixels = RgbNchwTensor.toArgbPixels(
                     outputBuffer, outputWidth, outputHeight
                 )
+
+                // Real-ESRGAN already performs learned detail reconstruction.
+                // Running a second 3x3 CPU sharpen over every 4x output tile is
+                // redundant and can dominate latency on mid-range phones.
+                if (!shouldApplyCpuPostFilter(mode)) {
+                    return Bitmap.createBitmap(
+                        outputPixels, outputWidth, outputHeight, Bitmap.Config.ARGB_8888
+                    )
+                }
+
                 val pixelMode = when (mode) {
                     EnhancementMode.PORTRAIT -> PixelEnhancementMode.NATURAL_SHARP
                     EnhancementMode.SUPER_SHARP_X2 -> PixelEnhancementMode.STRONG_SHARP

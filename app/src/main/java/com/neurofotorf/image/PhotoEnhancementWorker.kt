@@ -133,18 +133,30 @@ class PhotoEnhancementWorker(
                 }
                 inference = modelResult.first
                 modelWarning = modelResult.second
+            } else {
+                modelWarning = "Модель Real-ESRGAN не установлена. Скачайте её перед AI-улучшением."
             }
-            if (inference != null) profiler.record("model_startup", SystemClock.elapsedRealtime() - modelStarted)
+            if (inference != null) {
+                profiler.record("model_startup", SystemClock.elapsedRealtime() - modelStarted)
+            }
+
+            // Do not silently substitute a very slow CPU filter for an AI task.
+            // A clear failure is preferable to leaving a photo processing for an hour.
+            if (inference == null && mode.requiresAiModel) {
+                return Result.failure(
+                    workDataOf(
+                        KEY_ERROR to (modelWarning ?: "Модель AI-улучшения недоступна"),
+                        KEY_MODEL_WARNING to (modelWarning ?: ""),
+                        KEY_REQUESTED_AT to requestedAt
+                    )
+                )
+            }
 
             val memoryClassMb = (applicationContext.getSystemService(Context.ACTIVITY_SERVICE)
                 as ActivityManager).memoryClass
-            // Larger tiles mean fewer ONNX invocations; keep a conservative tile on
-            // low-memory phones to avoid native-memory exhaustion.
-            val tileSize = when {
-                memoryClassMb >= 512 -> 256
-                memoryClassMb >= 384 -> 192
-                else -> 128
-            }
+            // 192px reduces inference count by ~2.25x versus 128px for large images.
+            // Keep 256px for larger heaps and 128px only for very constrained heaps.
+            val tileSize = tileSizeForMemoryClass(memoryClassMb)
             // The final ARGB_8888 bitmap alone needs 4 bytes per pixel.
             // Scale its pixel budget with the app heap class so 4x inference
             // does not turn into a 96 MB output allocation on modest phones.
