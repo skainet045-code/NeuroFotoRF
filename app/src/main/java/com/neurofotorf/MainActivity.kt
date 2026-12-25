@@ -37,6 +37,7 @@ import com.neurofotorf.storage.PhotoStore
 import com.neurofotorf.ui.BeforeAfterSlider
 import com.neurofotorf.ui.BrushStroke
 import com.neurofotorf.ui.DamageBrushEditor
+import com.neurofotorf.ui.RepairBrushPreset
 import com.neurofotorf.ui.createDamageMask
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -81,7 +82,8 @@ private fun NeuroFotoScreen() {
     var suggestionMask by remember { mutableStateOf<Bitmap?>(null) }
     var detectingDamage by remember { mutableStateOf(false) }
     var detectionMessage by remember { mutableStateOf("Автопоиск предлагает возможные царапины; результат нужно проверить вручную.") }
-    var brushWidth by remember { mutableFloatStateOf(0.025f) }
+    var brushPreset by remember { mutableStateOf(RepairBrushPreset.SCRATCHES) }
+    var brushWidth by remember { mutableFloatStateOf(RepairBrushPreset.SCRATCHES.defaultWidthFraction) }
     var lamaAvailable by remember { mutableStateOf(false) }
     var lamaBusy by remember { mutableStateOf(false) }
     var lamaProgress by remember { mutableFloatStateOf(-1f) }
@@ -138,7 +140,7 @@ private fun NeuroFotoScreen() {
         lamaMessage = if (lamaAvailable) {
             "LaMa загружена и проверена по размеру. SHA-256 будет повторно проверен перед запуском."
         } else {
-            "Скачайте LaMa (208 МБ) для восстановления царапин и разрывов."
+            "Скачайте LaMa (208 МБ) для восстановления царапин и заполнения утраченных областей."
         }
     }
 
@@ -461,6 +463,8 @@ private fun NeuroFotoScreen() {
                         original = decoded
                         result = null
                         brushStrokes = emptyList()
+                        brushPreset = RepairBrushPreset.SCRATCHES
+                        brushWidth = RepairBrushPreset.SCRATCHES.defaultWidthFraction
                         suggestionMask = null
                         detectionMessage = "Автопоиск предлагает возможные царапины; результат нужно проверить вручную."
                         message = "Фото загружено — найдите возможные повреждения автоматически или выделите их кистью"
@@ -538,12 +542,37 @@ private fun NeuroFotoScreen() {
                     }
 
                     if (original != null && result == null) {
-                        Text("Кисть для царапин и разрывов", color = Color.White)
+                        Text("Что нужно восстановить?", color = Color.White)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = brushPreset == RepairBrushPreset.SCRATCHES,
+                                onClick = {
+                                    brushPreset = RepairBrushPreset.SCRATCHES
+                                    brushWidth = brushPreset.defaultWidthFraction
+                                },
+                                enabled = !busy && !detectingDamage,
+                                label = { Text("Царапины") }
+                            )
+                            FilterChip(
+                                selected = brushPreset == RepairBrushPreset.MISSING_AREA,
+                                onClick = {
+                                    brushPreset = RepairBrushPreset.MISSING_AREA
+                                    brushWidth = brushPreset.defaultWidthFraction
+                                },
+                                enabled = !busy && !detectingDamage,
+                                label = { Text("Утраченный фрагмент") }
+                            )
+                        }
+                        Text(
+                            brushPreset.description,
+                            color = Color(0xFF9AA3B2),
+                            style = MaterialTheme.typography.bodySmall
+                        )
                         Slider(
                             value = brushWidth,
                             onValueChange = { brushWidth = it },
-                            valueRange = 0.006f..0.06f,
-                            enabled = !busy
+                            valueRange = brushPreset.minWidthFraction..brushPreset.maxWidthFraction,
+                            enabled = !busy && !detectingDamage
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -640,7 +669,7 @@ private fun NeuroFotoScreen() {
                         color = Color.White
                     )
                     Text(
-                        "Важно: Real-ESRGAN увеличивает разрешение и восстанавливает часть деталей, но не заделывает разрывы, царапины и утраченные фрагменты старых снимков. Для этого нужна отдельная модель реставрации.",
+                        "Важно: Real-ESRGAN увеличивает разрешение, но не заполняет повреждения. Для выделенных кистью царапин и утраченных областей используйте LaMa в редакторе выше.",
                         color = Color(0xFFE0B77A),
                         style = MaterialTheme.typography.bodySmall
                     )
