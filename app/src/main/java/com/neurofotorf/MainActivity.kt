@@ -66,7 +66,7 @@ private fun NeuroFotoScreen() {
     var modelAvailable by remember { mutableStateOf(false) }
     var handledTerminalWorkId by remember { mutableStateOf<UUID?>(null) }
     var modelMessage by remember {
-        mutableStateOf("Необязательно: скачайте AI-модель для локального увеличения x4.")
+        mutableStateOf("Скачайте AI-модель для нейросетевого увеличения разрешения.")
     }
     var message by remember { mutableStateOf("Фото остаётся на устройстве") }
     var mode by remember { mutableStateOf(EnhancementMode.PORTRAIT) }
@@ -192,7 +192,7 @@ private fun NeuroFotoScreen() {
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text("НейроФото", style = MaterialTheme.typography.headlineMedium, color = Color.White)
-            Text("Улучшение и реставрация · офлайн", color = Color(0xFF9AA3B2))
+            Text("Улучшение фотографий · офлайн", color = Color(0xFF9AA3B2))
 
             Card(
                 colors = CardDefaults.cardColors(containerColor = cardColor),
@@ -222,7 +222,7 @@ private fun NeuroFotoScreen() {
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                "Выберите снимок для реставрации",
+                                "Выберите фотографию для улучшения",
                                 color = Color(0xFF9AA3B2)
                             )
                         }
@@ -262,13 +262,15 @@ private fun NeuroFotoScreen() {
                         color = Color.White
                     )
                     Text(
-                        when {
-                            modelAvailable && mode.usesLocalPixelFilter ->
-                                "Этот режим использует локальный фильтр. AI-модель для него не запускается."
-                            modelAvailable ->
-                                "В этом режиме используется AI-увеличение x4 с выбранной настройкой цвета."
-                            else ->
-                                "Без модели работают локальные фильтры: они корректируют резкость, шум и цвет, но не восстанавливают потерянные детали нейросетью. AI-увеличение x4 доступно после загрузки Real-ESRGAN."
+                        "Важно: Real-ESRGAN увеличивает разрешение и восстанавливает часть деталей, но не заделывает разрывы, царапины и утраченные фрагменты старых снимков. Для этого нужна отдельная модель реставрации.",
+                        color = Color(0xFFE0B77A),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        if (modelAvailable) {
+                            "Все режимы используют Real-ESRGAN для увеличения, затем применяют выбранную настройку."
+                        } else {
+                            "Без модели доступны только локальные фильтры. Для нейросетевого увеличения скачайте Real-ESRGAN."
                         },
                         color = Color(0xFF9AA3B2),
                         style = MaterialTheme.typography.bodySmall
@@ -376,7 +378,7 @@ private fun NeuroFotoScreen() {
                                         verified.close()
                                     }
                                     modelAvailable = true
-                                    modelMessage = "Real-ESRGAN x4 сохранена и проверена. Используется в режимах AI-увеличения; локальные фильтры работают отдельно."
+                                    modelMessage = "Real-ESRGAN x4 сохранена и проверена. Все режимы используют нейросетевое увеличение."
                                 } catch (error: Exception) {
                                     modelMessage = "Не удалось подключить модель: ${error.message}"
                                 } finally {
