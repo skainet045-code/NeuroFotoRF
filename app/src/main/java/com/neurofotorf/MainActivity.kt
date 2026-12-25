@@ -310,6 +310,12 @@ private fun NeuroFotoScreen() {
                         val usedAi = info.outputData.getBoolean(PhotoEnhancementWorker.KEY_USED_AI, false)
                         val usedInpainting = info.outputData.getBoolean(PhotoEnhancementWorker.KEY_USED_INPAINTING, false)
                         val modelWarning = info.outputData.getString(PhotoEnhancementWorker.KEY_MODEL_WARNING)
+                        val outputScale = info.outputData.getFloat(PhotoEnhancementWorker.KEY_OUTPUT_SCALE, 1f)
+                        val modelScale = info.outputData.getInt(PhotoEnhancementWorker.KEY_MODEL_SCALE, 1)
+                        val outputWidth = info.outputData.getInt(PhotoEnhancementWorker.KEY_OUTPUT_WIDTH, 0)
+                        val outputHeight = info.outputData.getInt(PhotoEnhancementWorker.KEY_OUTPUT_HEIGHT, 0)
+                        val scaleLabel = "%.2f×".format(outputScale)
+                        val dimensionsLabel = if (outputWidth > 0 && outputHeight > 0) " · ${outputWidth}×${outputHeight}" else ""
                         if (!modelWarning.isNullOrBlank()) {
                             // The model may have become unreadable after startup validation.
                             // Re-enable download so the user can repair it without restarting.
@@ -317,11 +323,20 @@ private fun NeuroFotoScreen() {
                             modelMessage = "AI-модель повреждена или несовместима. Скачайте её заново."
                         }
                         message = when {
-                            usedInpainting && usedAi -> "Готово · LaMa восстановила выделенные участки · Real-ESRGAN x4"
-                            usedInpainting -> "Готово · LaMa восстановила выделенные участки"
-                            usedAi -> "Готово · Real-ESRGAN x4 · обработка завершена в фоне"
-                            !modelWarning.isNullOrBlank() -> "Готово · локальная обработка. AI-модель не прошла проверку — её можно скачать заново."
-                            else -> "Готово · локальная обработка завершена в фоне"
+                            usedInpainting && usedAi && outputScale + 0.01f < modelScale ->
+                                "Готово · LaMa восстановила маску · Real-ESRGAN обработал тайлы x$modelScale; итог $scaleLabel$dimensionsLabel"
+                            usedInpainting && usedAi ->
+                                "Готово · LaMa восстановила маску · Real-ESRGAN x$modelScale$dimensionsLabel"
+                            usedInpainting ->
+                                "Готово · LaMa восстановила выделенные участки$dimensionsLabel"
+                            usedAi && outputScale + 0.01f < modelScale ->
+                                "Готово · Real-ESRGAN обработал тайлы x$modelScale; итоговый масштаб $scaleLabel$dimensionsLabel"
+                            usedAi ->
+                                "Готово · Real-ESRGAN x$modelScale$dimensionsLabel"
+                            !modelWarning.isNullOrBlank() ->
+                                "Готово · локальные фильтры · масштаб $scaleLabel$dimensionsLabel. AI-модель не прошла проверку."
+                            else ->
+                                "Готово · локальная обработка · масштаб $scaleLabel$dimensionsLabel"
                         }
                     } else {
                         message = "Обработка завершена, но результат не удалось открыть."
