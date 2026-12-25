@@ -1,6 +1,5 @@
 package com.neurofotorf.image
 
-import android.graphics.Color
 import java.nio.FloatBuffer
 
 /**
@@ -36,7 +35,7 @@ object LaMaOutputDecoder {
             blue[index] = checkedChannel(buffer.get())
         }
         return IntArray(plane) { index ->
-            Color.argb(255, red[index].toInt(), green[index].toInt(), blue[index].toInt())
+            (0xFF shl 24) or (red[index] shl 16) or (green[index] shl 8) or blue[index]
         }
     }
 
