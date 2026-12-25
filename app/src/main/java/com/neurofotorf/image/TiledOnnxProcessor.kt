@@ -77,16 +77,45 @@ class TiledOnnxProcessor(
         mode: EnhancementMode,
         onProgress: suspend (Float) -> Unit = {}
     ): Bitmap = withContext(Dispatchers.Default) {
-        val tiles = ImageTiler.createTiles(source.width, source.height, tileSize, overlap)
-        val outputScale = modelScale
         val dimensions = TiledOutputSize.calculate(
             source.width,
             source.height,
-            outputScale,
+            modelScale,
             maxOutputPixels
         )
-        val targetScaleX = dimensions.width.toFloat() / source.width
-        val targetScaleY = dimensions.height.toFloat() / source.height
+        // If the output budget forces a smaller result, resize BEFORE inference.
+        // Previously every full-resolution source tile still went through the
+        // expensive 4x model and was then discarded while compositing a smaller image.
+        val inputDimensions = TiledOutputSize.inferenceInputDimensions(
+            dimensions.width,
+            dimensions.height,
+            modelScale
+        )
+        val inferenceSource = if (
+            inputDimensions.width == source.width &&
+            inputDimensions.height == source.height
+        ) {
+            source
+        } else {
+            Bitmap.createScaledBitmap(
+                source,
+                inputDimensions.width,
+                inputDimensions.height,
+                true
+            )
+        }
+        val ownsInferenceSource = inferenceSource !== source
+        val outputScale = modelScale
+        val tiles = ImageTiler.createTiles(
+            inferenceSource.width,
+            inferenceSource.height,
+            tileSize,
+            overlap
+        )
+        val targetScaleX = dimensions.width.toFloat() /
+            (inferenceSource.width.toFloat() * modelScale)
+        val targetScaleY = dimensions.height.toFloat() /
+            (inferenceSource.height.toFloat() * modelScale)
         onProgress(0f)
 
         val output = Bitmap.createBitmap(
@@ -100,7 +129,7 @@ class TiledOnnxProcessor(
         try {
             tiles.forEachIndexed { index, tile ->
                 currentCoroutineContext().ensureActive()
-                val input = createPaddedTile(source, tile, tileSize)
+                val input = createPaddedTile(inferenceSource, tile, tileSize)
                 val enhanced = try {
                     inference?.run(input, mode) ?: KotlinFallback.enhance(input, mode)
                 } finally {
@@ -129,10 +158,10 @@ class TiledOnnxProcessor(
                         )
                         try {
                             val destination = RectF(
-                                tile.left * targetScaleX,
-                                tile.top * targetScaleY,
-                                tile.right * targetScaleX,
-                                tile.bottom * targetScaleY
+                                tile.left * outputScale * targetScaleX,
+                                tile.top * outputScale * targetScaleY,
+                                tile.right * outputScale * targetScaleX,
+                                tile.bottom * outputScale * targetScaleY
                             )
                             canvas.drawBitmap(blended, null, destination, paint)
                         } finally {
@@ -151,6 +180,8 @@ class TiledOnnxProcessor(
         } catch (error: Throwable) {
             output.recycle()
             throw error
+        } finally {
+            if (ownsInferenceSource) inferenceSource.recycle()
         }
     }
 
