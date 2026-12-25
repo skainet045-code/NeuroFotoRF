@@ -121,7 +121,10 @@ object PixelEnhancer {
             val v = (blurred ushr shift) and 255
             return (o + (o - v) * amount).toInt().coerceIn(0, 255)
         }
-        return argb(channel(24), channel(16), channel(8), channel(0))
+        // Sharpen color channels only. Changing alpha can create transparent
+        // halos around edges when the processed bitmap is composited.
+        val alpha = (original ushr 24) and 255
+        return argb(alpha, channel(16), channel(8), channel(0))
     }
 
     private fun colorDistance(a: Int, b: Int): Int {
