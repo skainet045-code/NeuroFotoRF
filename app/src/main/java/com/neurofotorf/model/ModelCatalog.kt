@@ -21,6 +21,7 @@ data class ModelDefinition(
     val id: String,
     val displayName: String,
     val fileName: String,
+    val revision: String,
     val downloadUrls: List<String>,
     val sha256: String,
     val maxBytes: Long,
@@ -35,6 +36,13 @@ data class ModelDefinition(
     init {
         require(id.matches(Regex("[a-z0-9][a-z0-9-]*"))) { "Invalid model id" }
         require(fileName.matches(Regex("[A-Za-z0-9._-]+"))) { "Invalid model filename" }
+        require(revision.isNotBlank()) { "Model revision must be pinned" }
+        require(displayName.isNotBlank() && licenseSpdx.isNotBlank()) {
+            "Model display name and license must be specified"
+        }
+        require(licenseUrl.startsWith("https://") && provenanceUrl.startsWith("https://")) {
+            "License and provenance links must use HTTPS"
+        }
         require(downloadUrls.isNotEmpty()) { "At least one model mirror is required" }
         require(downloadUrls.all { it.startsWith("https://", ignoreCase = true) }) {
             "Model mirrors must use HTTPS"
@@ -79,6 +87,7 @@ object ModelCatalog {
         id = "realesrgan-x4plus",
         displayName = "Real-ESRGAN x4plus",
         fileName = FILE_NAME,
+        revision = "107475e49b7d46412cc966481efccc3500955801",
         downloadUrls = listOf(DOWNLOAD_URL),
         sha256 = SHA256,
         maxBytes = 256L * 1024L * 1024L,
