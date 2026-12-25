@@ -78,7 +78,7 @@ class TiledOnnxProcessor(
         onProgress: suspend (Float) -> Unit = {}
     ): Bitmap = withContext(Dispatchers.Default) {
         val tiles = TileGeometry.create(source.width, source.height, tileSize, overlap)
-        val outputScale = if (mode.usesLocalPixelFilter) 1 else modelScale
+        val outputScale = modelScale
         val dimensions = TiledOutputSize.calculate(
             source.width,
             source.height,
