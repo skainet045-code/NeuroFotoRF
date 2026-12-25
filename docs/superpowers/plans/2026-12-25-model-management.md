@@ -43,10 +43,10 @@
 - ModelCatalog.find(id): ModelDefinition?
 - Keep existing FILE_NAME, DOWNLOAD_URL, SHA256, INPUT_NAME, OUTPUT_NAME, SCALE_FACTOR, and file(context) references source-compatible.
 
-- [ ] Add metadata assertions for the registered Real-ESRGAN model.
-- [ ] Keep only the pinned and already smoke-tested model active.
-- [ ] Document future model candidates, exact tensor contracts and licensing risks.
-- [ ] Run unit tests and review metadata against source model cards.
+- [x] Add metadata assertions for the registered Real-ESRGAN model.
+- [x] Keep only the pinned and already smoke-tested model active.
+- [x] Document future model candidates, exact tensor contracts and licensing risks.
+- [x] Run unit tests and review metadata against source model cards.
 
 ### Task 2: Resumable transport manager
 
@@ -59,11 +59,11 @@
 - parseContentRange(header): ContentRange
 - resolveDownloadResponseMode(statusCode, requestedOffset, contentRangeHeader): DownloadResponseMode
 
-- [ ] Test valid Content-Range parsing, exact offset append, 200 restart, wrong range rejection and malformed range rejection.
-- [ ] Run the new test and confirm it fails because the production API is absent.
-- [ ] Implement HTTPS redirect handling, Range/If-Range, per-source partials, progress, size caps and checksum verification.
-- [ ] Install the verified file via the existing backup/rollback helper.
-- [ ] Run the downloader unit tests and full unit suite.
+- [x] Test valid Content-Range parsing, exact offset append, 200 restart, wrong range rejection and malformed range rejection.
+- [x] Run the new test and confirm it fails because the production API is absent.
+- [x] Implement HTTPS redirect handling, Range/If-Range, per-source partials, progress, size caps and checksum verification.
+- [x] Install the verified file via the existing backup/rollback helper.
+- [x] Run the downloader unit tests and full unit suite.
 
 ### Task 3: WorkManager background download
 
@@ -77,21 +77,21 @@
 - Result output: model id or a human-readable error.
 - Unique work name: per-model, to prevent duplicate model downloads.
 
-- [ ] Set foreground notification before network transfer.
-- [ ] Propagate Coroutine cancellation so partial data remains resumable.
-- [ ] Return retry for transient IO errors; fail permanent validation/checksum errors.
-- [ ] Verify worker uses no OrtSession.
+- [x] Set foreground notification before network transfer.
+- [x] Propagate Coroutine cancellation so partial data remains resumable.
+- [x] Return retry for transient IO errors; fail permanent validation/checksum errors.
+- [x] Verify worker uses no OrtSession.
 
 ### Task 4: Compose download experience
 
 **Files:**
 - Modify: app/src/main/java/com/neurofotorf/MainActivity.kt
 
-- [ ] Enqueue unique ModelDownloadWorker on explicit user action.
-- [ ] Observe WorkInfo and restore model progress after Activity/process recreation.
-- [ ] Show determinate/indeterminate progress, status and cancel action.
-- [ ] After success run the existing ONNX smoke-test validation and close its session.
-- [ ] Keep photo processing disabled while model validation/download is active.
+- [x] Enqueue unique ModelDownloadWorker on explicit user action.
+- [x] Observe WorkInfo and restore model progress after Activity/process recreation.
+- [x] Show determinate/indeterminate progress, status and cancel action.
+- [x] After success run the existing ONNX smoke-test validation and close its session.
+- [x] Keep photo processing disabled while model validation/download is active.
 
 ### Task 5: Verify and document
 
@@ -99,9 +99,21 @@
 - Modify: docs/onnx-model-integration.md
 - Modify: this plan only to mark verified tasks.
 
-- [ ] Run gradle assembleDebug.
-- [ ] Run gradle testDebugUnitTest.
-- [ ] Run gradle lintDebug.
-- [ ] Inspect the final diff and latest CI run; do not claim physical-device validation.
-- [ ] Ensure no model binary was added to the repository or APK.
+- [x] Run gradle assembleDebug.
+- [x] Run gradle testDebugUnitTest.
+- [x] Run gradle lintDebug.
+- [x] Inspect the final diff and latest CI run; do not claim physical-device validation.
+- [x] Ensure no model binary was added to the repository or APK.
 
+
+
+## Verification result
+
+- Latest code verification commit: `370e5556c5c1f9fc534b950bbe8237f75431f7f4`.
+- GitHub Actions run: https://github.com/skainet045-code/NeuroFotoRF/actions/runs/51750883520
+- Debug APK build: passed.
+- Unit tests: passed, including transport tests for full download, Range resume, server 200 restart, wrong Content-Range, Content-Length/Content-Range mismatch, checksum mismatch and installed-file preservation.
+- Lint: passed.
+- Source ZIP and debug APK artifacts: uploaded by CI.
+- Repository tree contains no ONNX weight binaries. Model files are downloaded after explicit user action.
+- Physical-device checks for actual CDN resume behavior, NNAPI/XNNPACK operator coverage, processing speed and RAM remain unperformed because no Android device was connected.
