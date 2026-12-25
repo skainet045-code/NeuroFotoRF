@@ -4,10 +4,10 @@ import android.graphics.Bitmap
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import ai.onnxruntime.TensorInfo
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
-import kotlin.math.roundToInt
 
 /**
  * Adapter for RGB NCHW float models with a single [1,3,H,W] input and
@@ -53,39 +53,33 @@ class OnnxTileInference(
             longArrayOf(1, 3, height.toLong(), width.toLong())
         ).use { tensor ->
             session.run(mapOf(inputName to tensor)).use { result ->
-                @Suppress("UNCHECKED_CAST")
-                val data = result.get(outputName).get().value as Array<Array<Array<FloatArray>>>
-                require(data.size == 1 && data[0].size == 3) {
+                val outputTensor = result.get(outputName).get() as? OnnxTensor
+                    ?: error("Model output is not a tensor")
+                val outputInfo = outputTensor.info as? TensorInfo
+                    ?: error("Model output is missing tensor shape information")
+                val shape = outputInfo.shape
+                require(shape.size == 4 && shape[0] == 1L && shape[1] == 3L) {
                     "Expected ONNX output tensor with shape [1,3,H,W]"
                 }
+                require(
+                    shape[2] in 1..Int.MAX_VALUE.toLong() &&
+                        shape[3] in 1..Int.MAX_VALUE.toLong()
+                ) {
+                    "Model output has invalid spatial dimensions"
+                }
 
-                val outputHeight = data[0][0].size
-                val outputWidth = data[0][0].firstOrNull()?.size ?: 0
+                val outputHeight = shape[2].toInt()
+                val outputWidth = shape[3].toInt()
                 require(
                     outputWidth == width * scaleFactor &&
-                        outputHeight == height * scaleFactor &&
-                        data[0].all { channel -> channel.size == outputHeight &&
-                            channel.all { row -> row.size == outputWidth } }
+                        outputHeight == height * scaleFactor
                 ) {
                     "Model output must be [1,3,${height * scaleFactor},${width * scaleFactor}]"
                 }
 
-                val output = IntArray(outputWidth * outputHeight)
-                for (y in 0 until outputHeight) {
-                    for (x in 0 until outputWidth) {
-                        fun channel(index: Int): Int {
-                            val value = data[0][index][y][x]
-                            require(value.isFinite()) { "Model output contains a non-finite value" }
-                            return (value.coerceIn(0f, 1f) * 255f).roundToInt()
-                        }
-
-                        output[y * outputWidth + x] =
-                            (255 shl 24) or
-                                (channel(0) shl 16) or
-                                (channel(1) shl 8) or
-                                channel(2)
-                    }
-                }
+                val outputBuffer = outputTensor.floatBuffer
+                    ?: error("Model output cannot be read as float32")
+                val output = PlanarRgbConverter.toArgb(outputBuffer, outputWidth, outputHeight)
                 val aiBitmap = Bitmap.createBitmap(
                     output,
                     outputWidth,
