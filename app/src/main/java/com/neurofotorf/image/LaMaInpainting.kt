@@ -41,8 +41,13 @@ object LaMaInpainting {
         val height = source.height
         val bounds = findMaskBounds(mask)
             ?: throw IllegalArgumentException("Нарисуйте кистью область для восстановления")
+        // Keep real image context around the painted area; tiling only the
+        // mask bounds would leave LaMa without neighboring structure.
+        val processingRegion = InpaintingGeometry.contextCrop(
+            bounds, width, height, contextScale = 1.5f
+        )
         val tiles = InpaintingGeometry.overlappingTiles(
-            bounds, width, height, INPUT_SIZE, DEFAULT_OVERLAP
+            processingRegion, width, height, INPUT_SIZE, DEFAULT_OVERLAP
         )
         val tileByteCount = INPUT_SIZE.toLong() * INPUT_SIZE * BYTES_PER_PIXEL
         val totalScratchBytes = Math.multiplyExact(tileByteCount, tiles.size.toLong())
@@ -76,7 +81,9 @@ object LaMaInpainting {
                     source
                 }
                 try {
-                    compositeRows(source, mask, output, bounds, tiles, tileStore, tileByteCount)
+                    compositeRows(
+                        source, mask, output, bounds, processingRegion, tiles, tileStore, tileByteCount
+                    )
                     return output
                 } catch (error: Throwable) {
                     if (output !== source) output.recycle()
@@ -147,6 +154,7 @@ object LaMaInpainting {
         mask: Bitmap,
         output: Bitmap,
         bounds: IntRect,
+        processingRegion: IntRect,
         tiles: List<IntRect>,
         store: RandomAccessFile,
         tileByteCount: Long
@@ -193,10 +201,10 @@ object LaMaInpainting {
                         .coerceIn(0f, (INPUT_SIZE - 1).toFloat())
                     val generated = sampleBilinearRows(tileRow0, tileRow1, modelX, dy)
                     val xWeight = axisWeight(
-                        sourceX, tile.left, tile.right, bounds.left, bounds.right
+                        sourceX, tile.left, tile.right, processingRegion.left, processingRegion.right
                     )
                     val yWeight = axisWeight(
-                        y, tile.top, tile.bottom, bounds.top, bounds.bottom
+                        y, tile.top, tile.bottom, processingRegion.top, processingRegion.bottom
                     )
                     val weight = maxOf(1, (xWeight * yWeight + MAX_TILE_WEIGHT / 2) / MAX_TILE_WEIGHT)
                     val index = sourceX - bounds.left
