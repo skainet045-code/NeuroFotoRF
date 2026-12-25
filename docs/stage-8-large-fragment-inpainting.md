@@ -9,7 +9,7 @@ Make the existing LaMa brush editor practical for filling large missing areas in
 - **Selected: two brush presets plus adaptive LaMa crop context.** This builds on the installed model, adds no new model or service, and spends a larger share of the fixed 512×512 input on broad damaged regions.
 
 ## User experience
-The repair editor offers two presets: Scratches and Missing area. Scratches start with a narrow brush; Missing area starts wider and permits a wider adjustment range. The user paints the missing region, reviews the red mask, and starts the same foreground WorkManager repair flow.
+The repair editor offers two presets: Scratches and Missing area. Scratches start with a narrow brush (0.006–0.06 of the displayed photo's shorter side; default 0.025). Missing area starts wider (0.035–0.22; default 0.12). The user paints the missing region, reviews the red mask, and starts the same foreground WorkManager repair flow.
 
 ## Processing
 LaMa still receives one 512×512 RGB image tensor and one 512×512 mask tensor. The crop context is chosen from the mask bounds: retain the existing 1.5× context for small defects, and use 1.15× for a large damaged region occupying at least 45% of the shorter image dimension. The crop always contains the complete mask. Generated pixels are composited only through the user mask; pixels outside it remain unchanged.
