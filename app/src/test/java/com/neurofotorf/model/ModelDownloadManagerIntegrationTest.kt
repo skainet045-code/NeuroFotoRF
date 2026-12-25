@@ -80,6 +80,34 @@ class ModelDownloadManagerIntegrationTest {
     }
 
     @Test
+    fun keepsRetryableNetworkErrorWhenAnotherMirrorIsUnavailable() = runBlocking {
+        val directory = temporaryFolder.newFolder("mirror-retry")
+        val bytes = "trusted-model".toByteArray()
+        val model = model(bytes).copy(downloadUrls = listOf(MIRROR, SECONDARY_MIRROR))
+        val primary = FakeHttpsConnection(
+            url = URL(MIRROR),
+            status = 503,
+            body = byteArrayOf(),
+            headers = emptyMap()
+        )
+        val unavailableSecondary = FakeHttpsConnection(
+            url = URL(SECONDARY_MIRROR),
+            status = HttpURLConnection.HTTP_NOT_FOUND,
+            body = byteArrayOf(),
+            headers = emptyMap()
+        )
+
+        val error = runCatching {
+            ModelDownloadManager.forTesting(directory, connectionFactory = { url ->
+                if (url.host == URL(MIRROR).host) primary else unavailableSecondary
+            }).download(model).toList()
+        }.exceptionOrNull()
+
+        assertTrue(error is IOException)
+        assertFalse(File(directory, model.fileName).exists())
+    }
+
+    @Test
     fun resumesOnlyFromMatchingContentRangeAndSameValidator() = runBlocking {
         val directory = temporaryFolder.newFolder("resume")
         val bytes = "0123456789".toByteArray()
