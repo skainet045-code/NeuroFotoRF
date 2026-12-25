@@ -8,6 +8,8 @@ import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
+import android.os.SystemClock
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
@@ -67,14 +69,18 @@ class PhotoEnhancementWorker(
         var modelWarning: String? = null
         var usedInpainting = false
         var preserveInputForRetry = false
+        val profiler = ProcessingProfiler()
         return try {
+            val decodeStarted = SystemClock.elapsedRealtime()
             val decoded = withContext(Dispatchers.IO) {
                 BitmapFactory.decodeFile(inputFile.absolutePath)
             } ?: return Result.failure(workDataOf(KEY_ERROR to "Не удалось открыть фото", KEY_REQUESTED_AT to requestedAt))
+            profiler.record("decode", SystemClock.elapsedRealtime() - decodeStarted)
             source = decoded
 
             // LaMa is an explicit repair operation. Validate the mask path before
             // opening the 208 MB model, then close its session before Real-ESRGAN.
+            val repairStarted = SystemClock.elapsedRealtime()
             if (maskFile != null) {
                 require(maskFile.canonicalFile.parentFile == inputDirectory && maskFile.isFile) {
                     "Не найден файл маски повреждений"
@@ -109,7 +115,9 @@ class PhotoEnhancementWorker(
                     KEY_REQUESTED_AT to requestedAt
                 ))
             }
+            if (usedInpainting) profiler.record("lama", SystemClock.elapsedRealtime() - repairStarted)
 
+            val modelStarted = SystemClock.elapsedRealtime()
             val modelFile = ModelCatalog.file(applicationContext)
             // The LaMa session is already closed here. Only one ONNX session is
             // ever alive in this worker.
@@ -126,6 +134,7 @@ class PhotoEnhancementWorker(
                 inference = modelResult.first
                 modelWarning = modelResult.second
             }
+            if (inference != null) profiler.record("model_startup", SystemClock.elapsedRealtime() - modelStarted)
 
             val memoryClassMb = (applicationContext.getSystemService(Context.ACTIVITY_SERVICE)
                 as ActivityManager).memoryClass
@@ -157,6 +166,7 @@ class PhotoEnhancementWorker(
 
             var lastProgressPercent = -1
             var lastNotificationPercent = -5
+            val processingStarted = SystemClock.elapsedRealtime()
             val enhanced = processor.processToBitmap(processingSource, mode) { fraction ->
                 val overallFraction = if (usedInpainting) 0.12f + fraction * 0.88f else fraction
                 val percent = (overallFraction * 100f).toInt().coerceIn(0, 100)
@@ -175,7 +185,9 @@ class PhotoEnhancementWorker(
                     lastNotificationPercent = percent
                 }
             }
+            profiler.record("tiled_processing", SystemClock.elapsedRealtime() - processingStarted)
 
+            val jpegStarted = SystemClock.elapsedRealtime()
             try {
                 withContext(Dispatchers.IO) {
                     FileOutputStream(outputFile).use { stream ->
@@ -188,7 +200,9 @@ class PhotoEnhancementWorker(
             } finally {
                 enhanced.recycle()
             }
+            profiler.record("jpeg_encode", SystemClock.elapsedRealtime() - jpegStarted)
 
+            val archiveStarted = SystemClock.elapsedRealtime()
             withContext(Dispatchers.IO) {
                 sourceArchiveTemp.delete()
                 inputFile.inputStream().buffered().use { input ->
@@ -205,6 +219,9 @@ class PhotoEnhancementWorker(
                     "Не удалось завершить сохранение исходной фотографии"
                 }
             }
+            profiler.record("source_archive", SystemClock.elapsedRealtime() - archiveStarted)
+            val performanceSummary = profiler.summary()
+            Log.i(TAG, "Processing complete id=$id timings=$performanceSummary tileSize=$tileSize source=${processingSource.width}x${processingSource.height}")
 
             Result.success(
                 workDataOf(
@@ -217,6 +234,7 @@ class PhotoEnhancementWorker(
                     KEY_MODEL_SCALE to modelScale,
                     KEY_OUTPUT_WIDTH to outputDimensions.width,
                     KEY_OUTPUT_HEIGHT to outputDimensions.height,
+                    KEY_PERFORMANCE_SUMMARY to performanceSummary,
                     KEY_REQUESTED_AT to requestedAt
                 )
             )
@@ -306,9 +324,11 @@ class PhotoEnhancementWorker(
         const val KEY_MODEL_SCALE = "model_scale"
         const val KEY_OUTPUT_WIDTH = "output_width"
         const val KEY_OUTPUT_HEIGHT = "output_height"
+        const val KEY_PERFORMANCE_SUMMARY = "performance_summary"
         const val KEY_ERROR = "error"
         const val UNIQUE_WORK_NAME = "neurofoto-photo-enhancement"
         private const val CHANNEL_ID = "neurofoto_processing"
         private const val NOTIFICATION_ID = 4107
+        private const val TAG = "NeuroFotoWorker"
     }
 }
