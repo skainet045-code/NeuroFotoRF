@@ -27,6 +27,7 @@ import androidx.core.content.FileProvider
 import com.neurofotorf.image.EnhancementMode
 import com.neurofotorf.image.PhotoDecoder
 import com.neurofotorf.image.PhotoEnhancementWorker
+import com.neurofotorf.model.LaMaModel
 import com.neurofotorf.model.ModelCatalog
 import com.neurofotorf.model.ModelDownloadWorker
 import com.neurofotorf.model.RealEsrganModel
@@ -118,9 +119,8 @@ private fun NeuroFotoScreen() {
     }
 
     LaunchedEffect(context) {
-        val model = ModelCatalog.file(context, ModelCatalog.LAMA_INPAINTING)
         lamaAvailable = withContext(Dispatchers.IO) {
-            model.isFile && model.length() == ModelCatalog.LAMA_INPAINTING.expectedSizeBytes
+            LaMaModel.isInstalled(context)
         }
         lamaMessage = if (lamaAvailable) {
             "LaMa загружена и проверена по размеру. SHA-256 будет повторно проверен перед запуском."
@@ -158,8 +158,8 @@ private fun NeuroFotoScreen() {
             }
             androidx.work.WorkInfo.State.SUCCEEDED -> {
                 lamaBusy = false
-                lamaAvailable = ModelCatalog.file(context, ModelCatalog.LAMA_INPAINTING).let {
-                    it.isFile && it.length() == ModelCatalog.LAMA_INPAINTING.expectedSizeBytes
+                lamaAvailable = withContext(Dispatchers.IO) {
+                    LaMaModel.isInstalled(context)
                 }
                 lamaProgress = if (lamaAvailable) 1f else -1f
                 lamaMessage = if (lamaAvailable) {
