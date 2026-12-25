@@ -40,12 +40,13 @@ internal object RgbNchwTensor {
         }
 
         val values = buffer.duplicate()
+        val baseOffset = values.position()
         val greenOffset = pixelCount
         val blueOffset = pixelCount * 2
         return IntArray(pixelCount) { index ->
-            val red = toByte(values.get(index))
-            val green = toByte(values.get(greenOffset + index))
-            val blue = toByte(values.get(blueOffset + index))
+            val red = toByte(values.get(baseOffset + index))
+            val green = toByte(values.get(baseOffset + greenOffset + index))
+            val blue = toByte(values.get(baseOffset + blueOffset + index))
             (0xFF shl 24) or (red shl 16) or (green shl 8) or blue
         }
     }
