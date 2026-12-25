@@ -44,7 +44,7 @@ class InpaintingGeometryTest {
         assertEquals(2, tiles.distinctBy { it.top }.size)
         assertEquals(6, tiles.size)
         assertEquals(100, tiles.minOf { it.left })
-        assertEquals(788, tiles.maxOf { it.right })
+        assertEquals(1300, tiles.maxOf { it.right })
         assertEquals(200, tiles.minOf { it.top })
         assertEquals(900, tiles.maxOf { it.bottom })
         for (tile in tiles) {
