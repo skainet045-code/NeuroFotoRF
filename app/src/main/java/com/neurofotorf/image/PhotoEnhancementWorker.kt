@@ -87,14 +87,14 @@ class PhotoEnhancementWorker(
                         LaMaModel.open(applicationContext)
                     }
                     try {
-                        LaMaInpainting.process(decoded, mask, lamaSession)
+                        LaMaInpainting.process(decoded, mask, lamaSession, copySource = false)
                     } finally {
                         lamaSession.close()
                     }
                 } finally {
                     mask.recycle()
                 }
-                decoded.recycle()
+                if (restored !== decoded) decoded.recycle()
                 source = restored
                 usedInpainting = true
                 setProgress(workDataOf(
