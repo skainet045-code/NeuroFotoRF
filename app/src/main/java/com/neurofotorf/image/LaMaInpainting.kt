@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
 import kotlin.math.roundToInt
 
 /** Runs one fixed-size LaMa crop and composites generated pixels only through the brush mask. */
@@ -24,7 +25,7 @@ object LaMaInpainting {
             ?: throw IllegalArgumentException("Нарисуйте кистью область для восстановления")
         val crop = InpaintingGeometry.contextCrop(bounds, width, height)
         val sourceRect = Rect(crop.left, crop.top, crop.right, crop.bottom)
-        val targetRect = Rect(0, 0, INPUT_SIZE, INPUT_SIZE)
+        val targetRect = RectF(0f, 0f, INPUT_SIZE.toFloat(), INPUT_SIZE.toFloat())
         val inputImage = Bitmap.createBitmap(INPUT_SIZE, INPUT_SIZE, Bitmap.Config.ARGB_8888)
         val inputMask = Bitmap.createBitmap(INPUT_SIZE, INPUT_SIZE, Bitmap.Config.ARGB_8888)
         try {
