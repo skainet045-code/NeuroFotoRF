@@ -88,11 +88,7 @@ fun DamageBrushEditor(
                     alpha = 0.72f
                 )
             }
-            suggestionMask?.let { suggested ->
-        val destination = android.graphics.Rect(0, 0, bitmapWidth, bitmapHeight)
-        canvas.drawBitmap(suggested, null, destination, android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
-    }
-    strokes.forEach { stroke ->
+            strokes.forEach { stroke ->
                 if (stroke.points.isNotEmpty()) {
                     val path = Path().apply {
                         val first = stroke.points.first()
@@ -123,6 +119,15 @@ fun createDamageMask(bitmapWidth: Int, bitmapHeight: Int, strokes: List<BrushStr
         style = android.graphics.Paint.Style.STROKE
         strokeCap = android.graphics.Paint.Cap.ROUND
         strokeJoin = android.graphics.Paint.Join.ROUND
+    }
+    suggestionMask?.let { suggested ->
+        val destination = android.graphics.Rect(0, 0, bitmapWidth, bitmapHeight)
+        canvas.drawBitmap(
+            suggested,
+            null,
+            destination,
+            android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+        )
     }
     strokes.forEach { stroke ->
         if (stroke.points.isNotEmpty()) {
