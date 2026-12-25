@@ -145,6 +145,7 @@ class ModelDownloadManager private constructor(
         }
 
         var lastError: Exception? = null
+        var lastRetryableError: IOException? = null
         for (mirror in model.downloadUrls) {
             try {
                 downloadFromMirror(model, mirror, directory, target, limit) { emit(it) }
@@ -158,11 +159,14 @@ class ModelDownloadManager private constructor(
                 return@flow
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (error: IOException) {
+                lastError = error
+                lastRetryableError = error
             } catch (error: Exception) {
                 lastError = error
             }
         }
-        throw lastError ?: IOException("No model mirror could be used")
+        throw lastRetryableError ?: lastError ?: IOException("No model mirror could be used")
     }.flowOn(Dispatchers.IO)
 
     private suspend fun downloadFromMirror(
