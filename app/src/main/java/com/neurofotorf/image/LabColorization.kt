@@ -21,7 +21,7 @@ object LabColorization {
         }
     }
 
-    /** Combines source L* with predicted a*/b* channels of identical dimensions. */
+    /** Combines source L-star with predicted a-star and b-star channels of identical dimensions. */
     fun applyChroma(luminance: Luminance, a: FloatArray, b: FloatArray): IntArray {
         val count = luminance.width.toLong() * luminance.height
         require(count == luminance.values.size.toLong() && count == a.size.toLong() && count == b.size.toLong()) {
