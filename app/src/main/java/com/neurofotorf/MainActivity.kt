@@ -68,6 +68,8 @@ private fun NeuroFotoScreen() {
     var progress by remember { mutableFloatStateOf(0f) }
     var processingTilesCompleted by remember { mutableIntStateOf(0) }
     var processingTilesTotal by remember { mutableIntStateOf(0) }
+    var lastTileMillis by remember { mutableLongStateOf(0L) }
+    var averageTileMillis by remember { mutableLongStateOf(0L) }
     var processingStartedAt by remember { mutableLongStateOf(0L) }
     var processingElapsedSeconds by remember { mutableLongStateOf(0L) }
     var busy by remember { mutableStateOf(false) }
@@ -307,6 +309,8 @@ private fun NeuroFotoScreen() {
                 progress = info.progress.getFloat(PhotoEnhancementWorker.KEY_PROGRESS, 0f)
                 processingTilesCompleted = info.progress.getInt(PhotoEnhancementWorker.KEY_TILES_COMPLETED, 0)
                 processingTilesTotal = info.progress.getInt(PhotoEnhancementWorker.KEY_TILES_TOTAL, 0)
+                lastTileMillis = info.progress.getLong(PhotoEnhancementWorker.KEY_TILE_LAST_MS, 0L)
+                averageTileMillis = info.progress.getLong(PhotoEnhancementWorker.KEY_TILE_AVERAGE_MS, 0L)
                 processingStartedAt = info.progress.getLong(PhotoEnhancementWorker.KEY_STARTED_AT, 0L)
                 if (original == null) {
                     val activeInputPath = info.progress.getString(PhotoEnhancementWorker.KEY_INPUT_FILE)
@@ -922,6 +926,13 @@ private fun NeuroFotoScreen() {
                         color = Color(0xFF9AA3B2),
                         style = MaterialTheme.typography.bodySmall
                     )
+                    if (lastTileMillis > 0L && averageTileMillis > 0L) {
+                        Text(
+                            "Последний тайл: ${lastTileMillis} мс · среднее: ${averageTileMillis} мс",
+                            color = Color(0xFF9AA3B2),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
                 if (processingStartedAt > 0L) {
                     val elapsedMinutes = processingElapsedSeconds / 60L
