@@ -43,7 +43,7 @@ class ModelCatalogTest {
 
     @Test
     fun catalogContainsOnlyReviewedModelDefinitions() {
-        assertEquals(listOf(ModelCatalog.REAL_ESRGAN_X4PLUS, ModelCatalog.LAMA_INPAINTING), ModelCatalog.models)
+        assertEquals(listOf(ModelCatalog.REAL_ESRGAN_X4PLUS, ModelCatalog.LAMA_INPAINTING, ModelCatalog.DDCOLOR_TINY), ModelCatalog.models)
     }
 
     @Test
