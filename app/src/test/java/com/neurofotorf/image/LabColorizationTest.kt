@@ -35,7 +35,8 @@ class LabColorizationTest {
         val neutral = LabColorization.applyChroma(l, floatArrayOf(Float.NaN), floatArrayOf(Float.POSITIVE_INFINITY))
         val clamped = LabColorization.applyChroma(l, floatArrayOf(1000f), floatArrayOf(-1000f))
         assertEquals(neutral[0] ushr 16 and 0xff, neutral[0] ushr 8 and 0xff)
-        assertNotEquals(neutral[0], clamped[0])
+        val explicitlyClamped = LabColorization.applyChroma(l, floatArrayOf(127f), floatArrayOf(-128f))
+        assertEquals(explicitlyClamped[0], clamped[0])
     }
 
     @Test
