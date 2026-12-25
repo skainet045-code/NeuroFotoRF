@@ -1,6 +1,7 @@
 package com.neurofotorf.image
 
 import java.io.File
+import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -9,7 +10,7 @@ import org.junit.Test
 class ResultFileRetentionTest {
     @Test
     fun deletesOnlyExpiredJpegsDirectlyInsideResultsDirectory() {
-        val root = createTempDir(prefix = "neurofoto-retention-")
+        val root = Files.createTempDirectory("neurofoto-retention-").toFile()
         try {
             val now = 2_000_000_000_000L
             val expired = File(root, "expired.jpg").apply {
