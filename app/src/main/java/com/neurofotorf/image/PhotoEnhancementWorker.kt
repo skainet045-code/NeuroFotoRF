@@ -232,7 +232,7 @@ class PhotoEnhancementWorker(
                 workDataOf(
                     KEY_INPUT_FILE to sourceArchive.absolutePath,
                     KEY_OUTPUT_FILE to outputFile.absolutePath,
-                    KEY_USED_AI to (inference != null || usedColorization),
+                    KEY_USED_AI to (inference != null),
                     KEY_USED_INPAINTING to usedInpainting,
                     KEY_USED_COLORIZATION to usedColorization,
                     KEY_MODEL_WARNING to modelWarning.orEmpty(),
