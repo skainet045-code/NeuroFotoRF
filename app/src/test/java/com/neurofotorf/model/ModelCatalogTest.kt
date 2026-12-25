@@ -42,7 +42,7 @@ class ModelCatalogTest {
     }
 
     @Test
-    fun onlyRuntimeVerifiedModelIsInActiveCatalog() {
+    fun catalogContainsOnlyReviewedModelDefinitions() {
         assertEquals(listOf(ModelCatalog.REAL_ESRGAN_X4PLUS, ModelCatalog.LAMA_INPAINTING), ModelCatalog.models)
     }
 
