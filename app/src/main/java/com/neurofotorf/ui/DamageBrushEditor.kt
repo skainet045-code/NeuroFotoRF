@@ -22,6 +22,7 @@ import kotlin.math.min
 data class BrushStroke(val points: List<Offset>, val widthFraction: Float)
 
 /** Fit-aligned editor; stroke points are normalized to the actual displayed photo, not its letterbox. */
+// Supports the optional automatic damage-candidate overlay as well as manual strokes.
 @Composable
 fun DamageBrushEditor(
     bitmap: Bitmap,
