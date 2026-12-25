@@ -16,6 +16,35 @@ import java.net.URL
 import java.security.MessageDigest
 import java.util.Properties
 
+/** Atomically installs a verified download while retaining the previous model on failure. */
+internal fun installDownloadedModel(temporary: File, target: File, backup: File) {
+    var previousModelMoved = false
+    try {
+        if (backup.exists()) check(backup.delete()) { "Could not remove a stale model backup" }
+        if (target.exists()) {
+            check(target.renameTo(backup)) { "Could not preserve the previous model file" }
+            previousModelMoved = true
+        }
+        check(temporary.renameTo(target)) { "Could not finalize model file" }
+        if (previousModelMoved) {
+            backup.delete()
+            previousModelMoved = false
+        }
+    } catch (error: Throwable) {
+        if (previousModelMoved && !target.exists()) backup.renameTo(target)
+        throw error
+    }
+}
+
+internal fun resolveHttpsRedirect(baseUrl: URL, location: String): URL {
+    require(location.isNotBlank()) { "Redirect response did not include a Location header" }
+    return URL(baseUrl, location).also { nextUrl ->
+        require(nextUrl.protocol.equals("https", ignoreCase = true)) {
+            "Model download redirects must remain on HTTPS"
+        }
+    }
+}
+
 private val CONTENT_RANGE_PATTERN =
     Regex("^bytes\\s+(\\d+)-(\\d+)/(\\d+|\\*)$", RegexOption.IGNORE_CASE)
 
