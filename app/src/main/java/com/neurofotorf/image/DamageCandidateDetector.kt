@@ -15,6 +15,7 @@ object DamageCandidateDetector {
     const val MAX_ANALYSIS_SIDE = 768
     private const val CONTRAST_THRESHOLD = 28
     private const val SIDE_SIMILARITY_THRESHOLD = 24
+    private const val MAX_SUGGESTED_COVERAGE = 0.12f
 
     data class Detection(val width: Int, val height: Int, val mask: ByteArray) {
         val candidatePixels: Int get() = mask.count { it.toInt() != 0 }
@@ -93,6 +94,12 @@ object DamageCandidateDetector {
                     expanded[(y + dy) * width + x + dx] = 1
                 }
             }
+        }
+        val coverage = expanded.count { it.toInt() != 0 }.toFloat() / expanded.size
+        // Dense texture or a heavily damaged image is not a reliable scratch
+        // candidate. Prefer asking for manual selection over proposing a huge mask.
+        if (coverage > MAX_SUGGESTED_COVERAGE) {
+            return Detection(width, height, ByteArray(expanded.size))
         }
         return Detection(width, height, expanded)
     }
