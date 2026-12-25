@@ -44,6 +44,7 @@ class PhotoEnhancementWorker(
         // private-storage growth from old processed photos.
         ResultFileRetention.prune(outputDirectory)
         val outputFile = File(outputDirectory, "$id.jpg")
+        val sourceArchive = File(outputDirectory, "$id-original.jpg")
 
         if (inputFile.canonicalFile.parentFile != inputDirectory || !inputFile.isFile) {
             return Result.failure(workDataOf(KEY_ERROR to "Не найден исходный файл фотографии"))
@@ -112,9 +113,18 @@ class PhotoEnhancementWorker(
                 enhanced.recycle()
             }
 
+            withContext(Dispatchers.IO) {
+                inputFile.inputStream().buffered().use { input ->
+                    FileOutputStream(sourceArchive).use { output ->
+                        input.copyTo(output)
+                        output.fd.sync()
+                    }
+                }
+            }
+
             Result.success(
                 workDataOf(
-                    KEY_INPUT_FILE to inputFile.absolutePath,
+                    KEY_INPUT_FILE to sourceArchive.absolutePath,
                     KEY_OUTPUT_FILE to outputFile.absolutePath,
                     KEY_USED_AI to (inference != null)
                 )
@@ -123,6 +133,7 @@ class PhotoEnhancementWorker(
             // A cancellation during JPEG encoding can leave a partial output.
             // It is never a valid result, so remove it before propagating cancel.
             runCatching { outputFile.delete() }
+            runCatching { sourceArchive.delete() }
             // Explicit user cancellation should release the input immediately.
             // A system stop may be retried, so retain the source only when the
             // persisted WorkInfo is not terminally CANCELLED. If the state cannot
@@ -136,6 +147,7 @@ class PhotoEnhancementWorker(
             throw cancelled
         } catch (error: Exception) {
             outputFile.delete()
+            sourceArchive.delete()
             Result.failure(
                 workDataOf(KEY_ERROR to (error.localizedMessage ?: error.javaClass.simpleName))
             )
