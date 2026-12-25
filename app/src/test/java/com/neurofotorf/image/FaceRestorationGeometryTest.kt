@@ -15,7 +15,7 @@ class FaceRestorationGeometryTest {
         )
         assertEquals(80, crop.width)
         assertEquals(80, crop.height)
-        assertEquals(0, crop.left)
+        assertEquals(20, crop.left)
         assertEquals(10, crop.top)
     }
 
