@@ -28,8 +28,8 @@ class ModelManifestParserTest {
     @Test
     fun parsesCandidateButDoesNotMakeItDownloadable() {
         val candidate = validModelRecord
-            .replace("\"downloadable\":true", "\"downloadable\":false")
-            .replace("\"status\":\"ACTIVE\"", "\"status\":\"CANDIDATE\"")
+            .replace("\"downloadable\": true", "\"downloadable\": false")
+            .replace("\"status\": \"ACTIVE\"", "\"status\": \"CANDIDATE\"")
             .replace("\"activationBlocker\": null", "\"activationBlocker\": \"Awaiting approval\"")
         val entry = ModelManifestParser.parse(manifestJson(candidate)).models.single()
 
