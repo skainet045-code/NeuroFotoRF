@@ -4,7 +4,8 @@ import android.content.Context
 import java.io.File
 
 enum class ModelTask {
-    SUPER_RESOLUTION
+    SUPER_RESOLUTION,
+    INPAINTING
 }
 
 data class ModelTensorSpec(
@@ -123,8 +124,33 @@ object ModelCatalog {
         )
     )
 
-    /** Only artifacts that passed provenance, licence and runtime review belong here. */
-    val models: List<ModelDefinition> = listOf(REAL_ESRGAN_X4PLUS)
+    
+    val LAMA_INPAINTING = ModelDefinition(
+        id = "lama-inpainting",
+        displayName = "LaMa · восстановление повреждений",
+        fileName = "lama-fp32.onnx",
+        revision = "d979e5c755d09d8b146fc977c78ec3ea9cdc72ed",
+        downloadUrls = listOf(
+            "https://huggingface.co/gumka/lama-onnx/resolve/d979e5c755d09d8b146fc977c78ec3ea9cdc72ed/lama_fp32.onnx"
+        ),
+        sha256 = "1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6",
+        maxBytes = 240L * 1024L * 1024L,
+        expectedSizeBytes = 208_044_816L,
+        task = ModelTask.INPAINTING,
+        licenseSpdx = "Apache-2.0",
+        licenseUrl = "https://huggingface.co/gumka/lama-onnx/blob/d979e5c755d09d8b146fc977c78ec3ea9cdc72ed/LICENSE",
+        provenanceUrl = "https://huggingface.co/gumka/lama-onnx/commit/d979e5c755d09d8b146fc977c78ec3ea9cdc72ed",
+        inputTensors = listOf(
+            ModelTensorSpec("image", "FLOAT32", listOf(1L, 3L, 512L, 512L), "NCHW", "RGB", 0f, 1f),
+            ModelTensorSpec("mask", "FLOAT32", listOf(1L, 1L, 512L, 512L), "NCHW", "GRAY", 0f, 1f)
+        ),
+        outputTensors = listOf(
+            ModelTensorSpec("output", "FLOAT32", listOf(1L, 3L, 512L, 512L), "NCHW", "RGB", 0f, 255f)
+        )
+    )
+
+    /** Artifacts have pinned provenance, licence, checksum and reviewed tensor contracts. */
+    val models: List<ModelDefinition> = listOf(REAL_ESRGAN_X4PLUS, LAMA_INPAINTING)
 
     fun find(id: String): ModelDefinition? = models.firstOrNull { it.id == id }
 
