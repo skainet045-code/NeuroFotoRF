@@ -15,7 +15,12 @@ import kotlin.math.roundToInt
 object LaMaInpainting {
     const val INPUT_SIZE = 512
 
-    fun process(source: Bitmap, mask: Bitmap, session: OrtSession): Bitmap {
+    fun process(
+        source: Bitmap,
+        mask: Bitmap,
+        session: OrtSession,
+        copySource: Boolean = true
+    ): Bitmap {
         require(source.width == mask.width && source.height == mask.height) {
             "Damage mask dimensions must match the source photo"
         }
@@ -74,7 +79,9 @@ object LaMaInpainting {
 
             // Keep memory bounded: composite one source row at a time instead of
             // allocating crop-sized copies and three full-frame IntArrays.
-            val output = source.copy(Bitmap.Config.ARGB_8888, true)
+            // The worker can safely mutate its decoded working copy: the original
+            // file is archived separately. This avoids another full-frame 4-byte/pixel allocation.
+            val output = if (copySource) source.copy(Bitmap.Config.ARGB_8888, true) else source
             try {
                 val sourceRow = IntArray(crop.width)
                 val maskRow = IntArray(crop.width)
@@ -105,7 +112,7 @@ object LaMaInpainting {
                 }
                 output
             } catch (error: Throwable) {
-                output.recycle()
+                if (output !== source) output.recycle()
                 throw error
             }
         } finally {
