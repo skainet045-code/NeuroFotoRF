@@ -952,6 +952,14 @@ private fun NeuroFotoScreen() {
                         color = Color(0xFF9AA3B2),
                         style = MaterialTheme.typography.bodySmall
                     )
+                    if (currentTileElapsedSeconds >= 180L) {
+                        Text(
+                            "Этот тайл обрабатывается уже больше 3 минут. " +
+                                "Если прогресс не меняется, можно отменить обработку.",
+                            color = Color(0xFFFFC56E),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
                 if (processingStartedAt > 0L) {
                     val elapsedMinutes = processingElapsedSeconds / 60L
