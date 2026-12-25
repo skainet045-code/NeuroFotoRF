@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.neurofotorf.image.EnhancementMode
+import com.neurofotorf.image.DamageCandidateDetector
 import com.neurofotorf.image.PhotoDecoder
 import com.neurofotorf.image.PhotoEnhancementWorker
 import com.neurofotorf.model.LaMaModel
@@ -77,6 +78,9 @@ private fun NeuroFotoScreen() {
     var message by remember { mutableStateOf("Фото остаётся на устройстве") }
     var mode by remember { mutableStateOf(EnhancementMode.PORTRAIT) }
     var brushStrokes by remember { mutableStateOf<List<BrushStroke>>(emptyList()) }
+    var suggestionMask by remember { mutableStateOf<Bitmap?>(null) }
+    var detectingDamage by remember { mutableStateOf(false) }
+    var detectionMessage by remember { mutableStateOf("Автопоиск предлагает возможные царапины; результат нужно проверить вручную.") }
     var brushWidth by remember { mutableFloatStateOf(0.025f) }
     var lamaAvailable by remember { mutableStateOf(false) }
     var lamaBusy by remember { mutableStateOf(false) }
@@ -98,6 +102,10 @@ private fun NeuroFotoScreen() {
     DisposableEffect(result) {
         val displayedResult = result
         onDispose { displayedResult?.recycle() }
+    }
+    DisposableEffect(suggestionMask) {
+        val displayedMask = suggestionMask
+        onDispose { displayedMask?.recycle() }
     }
 
     LaunchedEffect(context) {
@@ -453,7 +461,9 @@ private fun NeuroFotoScreen() {
                         original = decoded
                         result = null
                         brushStrokes = emptyList()
-                        message = "Фото загружено — кистью выделите царапины или разрывы либо сразу улучшите фото"
+                        suggestionMask = null
+                        detectionMessage = "Автопоиск предлагает возможные царапины; результат нужно проверить вручную."
+                        message = "Фото загружено — найдите возможные повреждения автоматически или выделите их кистью"
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -512,6 +522,7 @@ private fun NeuroFotoScreen() {
                             strokes = brushStrokes,
                             brushWidthFraction = brushWidth,
                             onStrokesChange = { brushStrokes = it },
+                            suggestionMask = suggestionMask,
                             modifier = Modifier.fillMaxWidth().height(250.dp)
                         )
                     } else {
@@ -534,25 +545,69 @@ private fun NeuroFotoScreen() {
                             valueRange = 0.006f..0.06f,
                             enabled = !busy
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(
-                                enabled = brushStrokes.isNotEmpty() && !busy,
-                                onClick = { brushStrokes = brushStrokes.dropLast(1) }
-                            ) { Text("Отменить мазок") }
+                                enabled = original != null && !busy && !detectingDamage,
+                                onClick = {
+                                    val source = original ?: return@OutlinedButton
+                                    detectingDamage = true
+                                    detectionMessage = "Ищем локальные линейные повреждения…"
+                                    scope.launch {
+                                        try {
+                                            val detection = withContext(Dispatchers.Default) {
+                                                DamageCandidateDetector.detect(source)
+                                            }
+                                            val pixels = IntArray(detection.mask.size) { index ->
+                                                if (detection.mask[index].toInt() != 0) 0xffffffff.toInt()
+                                                else 0x00000000
+                                            }
+                                            val mask = Bitmap.createBitmap(
+                                                detection.width, detection.height, Bitmap.Config.ARGB_8888
+                                            )
+                                            mask.setPixels(pixels, 0, detection.width, 0, 0, detection.width, detection.height)
+                                            if (detection.candidatePixels == 0) {
+                                                mask.recycle()
+                                                suggestionMask = null
+                                                detectionMessage = "Явных линейных повреждений не найдено. Можно выделить их кистью."
+                                            } else {
+                                                suggestionMask = mask
+                                                detectionMessage = "Найдено кандидатов: ${detection.candidatePixels}. Красная область — только подсказка; проверьте и при необходимости дополните кистью."
+                                            }
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (error: Exception) {
+                                            detectionMessage = "Не удалось проанализировать фото: ${error.localizedMessage}"
+                                        } finally {
+                                            detectingDamage = false
+                                        }
+                                    }
+                                }
+                            ) { Text(if (detectingDamage) "Ищем…" else "Найти повреждения") }
                             OutlinedButton(
-                                enabled = brushStrokes.isNotEmpty() && !busy,
-                                onClick = { brushStrokes = emptyList() }
+                                enabled = (brushStrokes.isNotEmpty() || suggestionMask != null) && !busy && !detectingDamage,
+                                onClick = { brushStrokes = emptyList(); suggestionMask = null; detectionMessage = "Выделение очищено." }
                             ) { Text("Очистить") }
-                            Text(
-                                if (brushStrokes.isEmpty()) "Не выделено" else "Мазков: ${brushStrokes.size}",
-                                color = Color(0xFF9AA3B2),
-                                modifier = Modifier.align(Alignment.CenterVertically)
-                            )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedButton(
+                                    enabled = brushStrokes.isNotEmpty() && !busy && !detectingDamage,
+                                    onClick = { brushStrokes = brushStrokes.dropLast(1) }
+                                ) { Text("Отменить мазок") }
+                                Text(
+                                    if (brushStrokes.isEmpty() && suggestionMask == null) "Не выделено"
+                                    else "Мазков: ${brushStrokes.size}",
+                                    color = Color(0xFF9AA3B2)
+                                )
+                            }
                         }
+                        Text(detectionMessage, color = Color(0xFF9AA3B2),
+                            style = MaterialTheme.typography.bodySmall)
                     }
 
                     Button(
-                        enabled = !busy && !modelBusy && !loadingPhoto,
+                        enabled = !busy && !modelBusy && !loadingPhoto && !detectingDamage,
                         onClick = {
                             message = "Выберите фотографию в галерее…"
                             picker.launch(
@@ -850,10 +905,11 @@ private fun NeuroFotoScreen() {
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Button(
-                    enabled = original != null && !busy && !modelBusy && !lamaBusy && !ddColorBusy && !modelChecking && !ddColorChecking && (!colorizePhoto || ddColorAvailable) && (brushStrokes.isEmpty() || lamaAvailable),
+                    enabled = original != null && !busy && !modelBusy && !lamaBusy && !ddColorBusy && !detectingDamage && !modelChecking && !ddColorChecking && (!colorizePhoto || ddColorAvailable) && (brushStrokes.isEmpty() && suggestionMask == null || lamaAvailable),
                     onClick = {
                         val source = original ?: return@Button
                         val selectedMode = mode
+                        val selectedSuggestionMask = suggestionMask
                         busy = true
                         progress = 0f
                         result = null
@@ -873,14 +929,16 @@ private fun NeuroFotoScreen() {
                                         }
                                     }
                                 }
-                                if (brushStrokes.isNotEmpty()) {
+                                if (brushStrokes.isNotEmpty() || selectedSuggestionMask != null) {
                                     val createdMaskFile = File(
                                         File(context.filesDir, "processing"),
                                         "mask-" + UUID.randomUUID() + ".png"
                                     )
                                     maskFile = createdMaskFile
                                     withContext(Dispatchers.IO) {
-                                        val mask = createDamageMask(source.width, source.height, brushStrokes)
+                                        val mask = createDamageMask(
+                                            source.width, source.height, brushStrokes, selectedSuggestionMask
+                                        )
                                         try {
                                             FileOutputStream(createdMaskFile).use { stream ->
                                                 check(mask.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
@@ -943,7 +1001,7 @@ private fun NeuroFotoScreen() {
                     },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(if (busy) "Обработка…" else if (brushStrokes.isNotEmpty()) "Восстановить и улучшить" else "Улучшить фото")
+                    Text(if (busy) "Обработка…" else if (brushStrokes.isNotEmpty() || suggestionMask != null) "Восстановить и улучшить" else "Улучшить фото")
                 }
                 if (busy) {
                     OutlinedButton(

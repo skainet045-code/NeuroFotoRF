@@ -10,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -27,6 +29,7 @@ fun DamageBrushEditor(
     strokes: List<BrushStroke>,
     brushWidthFraction: Float,
     onStrokesChange: (List<BrushStroke>) -> Unit,
+    suggestionMask: Bitmap? = null,
     modifier: Modifier = Modifier
 ) {
     val currentStrokes = rememberUpdatedState(strokes)
@@ -76,6 +79,15 @@ fun DamageBrushEditor(
                 dstOffset = androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()),
                 dstSize = IntSize(width.toInt(), height.toInt())
             )
+            suggestionMask?.let { mask ->
+                drawImage(
+                    mask.asImageBitmap(),
+                    dstOffset = androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()),
+                    dstSize = IntSize(width.toInt(), height.toInt()),
+                    colorFilter = ColorFilter.tint(Color(0xFFFF4D67), BlendMode.SrcIn),
+                    alpha = 0.72f
+                )
+            }
             strokes.forEach { stroke ->
                 if (stroke.points.isNotEmpty()) {
                     val path = Path().apply {
@@ -98,7 +110,7 @@ fun DamageBrushEditor(
 }
 
 /** Rasterizes normalized brush paths into an alpha mask matching the decoded photo. */
-fun createDamageMask(bitmapWidth: Int, bitmapHeight: Int, strokes: List<BrushStroke>): Bitmap {
+fun createDamageMask(bitmapWidth: Int, bitmapHeight: Int, strokes: List<BrushStroke>, suggestionMask: Bitmap? = null): Bitmap {
     require(bitmapWidth > 0 && bitmapHeight > 0)
     val mask = Bitmap.createBitmap(bitmapWidth, bitmapHeight, Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(mask)
@@ -107,6 +119,15 @@ fun createDamageMask(bitmapWidth: Int, bitmapHeight: Int, strokes: List<BrushStr
         style = android.graphics.Paint.Style.STROKE
         strokeCap = android.graphics.Paint.Cap.ROUND
         strokeJoin = android.graphics.Paint.Join.ROUND
+    }
+    suggestionMask?.let { suggested ->
+        val destination = android.graphics.Rect(0, 0, bitmapWidth, bitmapHeight)
+        canvas.drawBitmap(
+            suggested,
+            null,
+            destination,
+            android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+        )
     }
     strokes.forEach { stroke ->
         if (stroke.points.isNotEmpty()) {
