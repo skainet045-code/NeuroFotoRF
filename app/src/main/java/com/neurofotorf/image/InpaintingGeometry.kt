@@ -8,7 +8,7 @@ data class IntRect(val left: Int, val top: Int, val right: Int, val bottom: Int)
     init { require(left >= 0 && top >= 0 && right > left && bottom > top) }
 }
 
-/** Geometry helpers for mapping a painted mask to LaMa's fixed 512px crop. */
+/** Geometry helpers for mapping a painted mask to LaMa's fixed 512px input. */
 object InpaintingGeometry {
     fun maskBounds(mask: ByteArray, width: Int, height: Int): IntRect? {
         require(width > 0 && height > 0)
@@ -28,6 +28,50 @@ object InpaintingGeometry {
             }
         }
         return if (maxX < 0) null else IntRect(minX, minY, maxX + 1, maxY + 1)
+    }
+
+    /**
+     * Splits a bounded damage region into overlapping source-space tiles.
+     * The final tile on each axis is anchored to the region edge so there is
+     * no uncovered strip when the dimension is not divisible by the stride.
+     */
+    fun overlappingTiles(
+        region: IntRect,
+        imageWidth: Int,
+        imageHeight: Int,
+        tileSize: Int = 512,
+        overlap: Int = 64
+    ): List<IntRect> {
+        require(imageWidth > 0 && imageHeight > 0)
+        require(region.right <= imageWidth && region.bottom <= imageHeight)
+        require(tileSize > 0)
+        require(overlap >= 0 && overlap < tileSize)
+        val tileWidth = minOf(tileSize, region.width)
+        val tileHeight = minOf(tileSize, region.height)
+        val xs = tileStarts(region.left, region.right, tileWidth, overlap)
+        val ys = tileStarts(region.top, region.bottom, tileHeight, overlap)
+        return buildList(xs.size * ys.size) {
+            for (top in ys) {
+                for (left in xs) {
+                    add(IntRect(left, top, left + tileWidth, top + tileHeight))
+                }
+            }
+        }
+    }
+
+    private fun tileStarts(start: Int, end: Int, tileSize: Int, overlap: Int): List<Int> {
+        val length = end - start
+        if (length <= tileSize) return listOf(start)
+        val stride = tileSize - overlap
+        val lastStart = end - tileSize
+        val starts = ArrayList<Int>()
+        var current = start
+        while (current < lastStart) {
+            starts.add(current)
+            current += stride
+        }
+        if (starts.lastOrNull() != lastStart) starts.add(lastStart)
+        return starts
     }
 
     fun contextCrop(
