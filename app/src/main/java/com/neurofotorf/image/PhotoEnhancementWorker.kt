@@ -248,6 +248,7 @@ class PhotoEnhancementWorker(
                     KEY_OUTPUT_WIDTH to outputDimensions.width,
                     KEY_OUTPUT_HEIGHT to outputDimensions.height,
                     KEY_PERFORMANCE_SUMMARY to performanceSummary,
+                    KEY_EXECUTION_PROVIDER to (inference?.executionProviderName ?: ""),
                     KEY_REQUESTED_AT to requestedAt
                 )
             )
@@ -339,6 +340,7 @@ class PhotoEnhancementWorker(
         const val KEY_OUTPUT_WIDTH = "output_width"
         const val KEY_OUTPUT_HEIGHT = "output_height"
         const val KEY_PERFORMANCE_SUMMARY = "performance_summary"
+        const val KEY_EXECUTION_PROVIDER = "execution_provider"
         const val KEY_ERROR = "error"
         const val UNIQUE_WORK_NAME = "neurofoto-photo-enhancement"
         private const val CHANNEL_ID = "neurofoto_processing"
