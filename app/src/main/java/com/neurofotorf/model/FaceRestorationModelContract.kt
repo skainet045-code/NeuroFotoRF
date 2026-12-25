@@ -21,8 +21,11 @@ object FaceRestorationModelContract {
         shape == listOf(1L, 3L, FACE_SIZE.toLong(), FACE_SIZE.toLong()) ||
         shape == listOf(-1L, 3L, FACE_SIZE.toLong(), FACE_SIZE.toLong())
 
-    /** Accepts auxiliary graph outputs but selects exactly one float32 RGB NCHW face image. */
-    fun validate(metadata: FaceRestorationModelMetadata): FaceRestorationIoNames {
+    /** Resolves a single RGB face output; an explicit name is required for ambiguous graphs. */
+    fun validate(
+        metadata: FaceRestorationModelMetadata,
+        preferredOutputName: String? = null
+    ): FaceRestorationIoNames {
         require(metadata.inputs.size == 1) { "Face model must have exactly one input" }
         val input = metadata.inputs.single()
         require(input.name.isNotBlank()) { "Face-model input name is empty" }
@@ -38,9 +41,17 @@ object FaceRestorationModelContract {
                 faceShape(it.dimensions)
         }
         require(candidates.isNotEmpty()) { "Face model has no float32 RGB [1,3,512,512] output" }
-        require(candidates.size == 1) {
-            "Face model has multiple compatible image outputs; explicit output selection is required"
+        val selected = if (preferredOutputName == null) {
+            require(candidates.size == 1) {
+                "Face model has multiple compatible image outputs; explicit output selection is required"
+            }
+            candidates.single()
+        } else {
+            candidates.singleOrNull { it.name == preferredOutputName }
+                ?: throw IllegalArgumentException(
+                    "Selected face output '$preferredOutputName' is missing or has an incompatible tensor contract"
+                )
         }
-        return FaceRestorationIoNames(input.name, candidates.single().name)
+        return FaceRestorationIoNames(input.name, selected.name)
     }
 }
