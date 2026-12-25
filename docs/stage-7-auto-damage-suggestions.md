@@ -17,4 +17,4 @@ The red overlay is a suggestion, not a verified defect map. Users must review it
 
 ## Verification
 
-JVM tests cover synthetic horizontal/vertical scratches, clean uniform input, isolated noise, invalid buffer sizes and tiny images. CI build/tests/lint do not establish real-photo accuracy or device performance. No physical Android device testing has been performed.
+JVM tests cover synthetic horizontal/vertical scratches, clean uniform input, isolated noise, invalid buffer sizes and tiny images. The analysis deliberately caps its working image at 768px on the long edge. CI build/tests/lint do not establish real-photo accuracy or device performance. No physical Android device testing has been performed.
