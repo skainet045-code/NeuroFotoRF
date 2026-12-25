@@ -26,14 +26,10 @@ object LaMaOutputDecoder {
         require(buffer.remaining() == expected) {
             "LaMa output element count does not match its declared shape"
         }
-        val red = FloatArray(plane)
-        val green = FloatArray(plane)
-        val blue = FloatArray(plane)
-        for (index in 0 until plane) {
-            red[index] = checkedChannel(buffer.get())
-            green[index] = checkedChannel(buffer.get())
-            blue[index] = checkedChannel(buffer.get())
-        }
+
+        val red = IntArray(plane) { checkedChannel(buffer.get()) }
+        val green = IntArray(plane) { checkedChannel(buffer.get()) }
+        val blue = IntArray(plane) { checkedChannel(buffer.get()) }
         return IntArray(plane) { index ->
             (0xFF shl 24) or (red[index] shl 16) or (green[index] shl 8) or blue[index]
         }
