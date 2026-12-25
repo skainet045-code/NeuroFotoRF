@@ -23,9 +23,11 @@ object PixelEnhancer {
         isCancelled: () -> Boolean = { false }
     ): IntArray {
         require(width > 0 && height > 0)
-        require(pixels.size == width * height)
+        require(width.toLong() * height.toLong() == pixels.size.toLong())
 
-        val source = pixels.copyOf()
+        // The source buffer is read-only throughout processing; reuse it instead
+        // of allocating another full-size array for every tile and filter pass.
+        val source = pixels
         val output = IntArray(source.size)
         for (y in 0 until height) {
             if (isCancelled()) throw ProcessingCancelledException()
