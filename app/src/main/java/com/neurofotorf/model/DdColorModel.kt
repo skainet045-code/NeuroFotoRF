@@ -45,7 +45,10 @@ object DdColorModel {
         val session = OrtSessionProviderFallback.open(
             providers = providers,
             openSession = { provider -> createSession(file, provider) },
-            validateSession = ::validate
+            validateSession = { candidate ->
+                validate(candidate)
+                runSmokeTest(candidate, candidate.inputNames.single(), candidate.outputNames.single())
+            }
         )
         return OpenedDdColorSession(session, session.inputNames.single(), session.outputNames.single())
     }
@@ -62,6 +65,32 @@ object DdColorModel {
             OrtEnvironment.getEnvironment().createSession(file.absolutePath, options)
         } finally {
             options.close()
+        }
+    }
+
+
+    private fun runSmokeTest(session: OrtSession, inputName: String, outputName: String) {
+        val count = INPUT_SIZE * INPUT_SIZE
+        val values = java.nio.ByteBuffer.allocateDirect(count * 3 * Float.SIZE_BYTES)
+            .order(java.nio.ByteOrder.nativeOrder())
+            .asFloatBuffer()
+        repeat(count * 3) { values.put(0.5f) }
+        values.rewind()
+        OnnxTensor.createTensor(
+            OrtEnvironment.getEnvironment(),
+            values,
+            longArrayOf(1, 3, INPUT_SIZE.toLong(), INPUT_SIZE.toLong())
+        ).use { input ->
+            session.run(mapOf(inputName to input)).use { result ->
+                val output = result.get(outputName).orElseThrow {
+                    IllegalStateException("DDColor smoke test did not return output")
+                } as? ai.onnxruntime.OnnxTensor ?: error("DDColor smoke output is not a tensor")
+                val info = output.info as? TensorInfo ?: error("DDColor smoke output has no metadata")
+                require(info.type == OnnxJavaType.FLOAT &&
+                    info.shape.contentEquals(longArrayOf(1, 2, INPUT_SIZE.toLong(), INPUT_SIZE.toLong()))) {
+                    "DDColor smoke test returned an invalid tensor"
+                }
+            }
         }
     }
 
