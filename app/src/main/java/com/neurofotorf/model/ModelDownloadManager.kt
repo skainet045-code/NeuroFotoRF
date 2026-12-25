@@ -17,7 +17,7 @@ import java.security.MessageDigest
 import java.util.Properties
 
 private val CONTENT_RANGE_PATTERN =
-    Regex("^bytes\\\\s+(\\\\d+)-(\\\\d+)/(\\\\d+|\\\\*)$", RegexOption.IGNORE_CASE)
+    Regex("^bytes\\s+(\\d+)-(\\d+)/(\\d+|\\*)$", RegexOption.IGNORE_CASE)
 
 data class ContentRange(
     val start: Long,
@@ -363,12 +363,13 @@ class ModelDownloadManager(
     private fun resumeFile(part: File): File =
         File(part.parentFile, part.name.removeSuffix(".part") + ".resume")
 
-    private fun File.sha256(): String {
+    private suspend fun File.sha256(): String {
         val digest = MessageDigest.getInstance("SHA-256")
         inputStream().buffered().use { input ->
             val buffer = ByteArray(BUFFER_SIZE)
             while (true) {
                 val count = input.read(buffer)
+                currentCoroutineContext().ensureActive()
                 if (count < 0) break
                 digest.update(buffer, 0, count)
             }
@@ -393,8 +394,6 @@ class ModelDownloadManager(
         const val KEY_SHA256 = "sha256"
         const val KEY_SOURCE_URL = "source_url"
         const val KEY_VALIDATOR = "validator"
-        val CONTENT_RANGE_PATTERN =
-            Regex("^bytes\\s+(\\d+)-(\\d+)/(\\d+|\\*)$", RegexOption.IGNORE_CASE)
         val REDIRECT_CODES = setOf(
             HttpURLConnection.HTTP_MOVED_PERM,
             HttpURLConnection.HTTP_MOVED_TEMP,
