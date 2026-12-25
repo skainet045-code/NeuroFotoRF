@@ -45,6 +45,7 @@ class PhotoEnhancementWorker(
         ResultFileRetention.prune(outputDirectory)
         val outputFile = File(outputDirectory, "$id.jpg")
         val sourceArchive = File(outputDirectory, "$id-original.jpg")
+        val sourceArchiveTemp = File(outputDirectory, "$id-original.tmp")
 
         if (inputFile.canonicalFile.parentFile != inputDirectory || !inputFile.isFile) {
             return Result.failure(workDataOf(KEY_ERROR to "Не найден исходный файл фотографии"))
@@ -114,11 +115,19 @@ class PhotoEnhancementWorker(
             }
 
             withContext(Dispatchers.IO) {
+                sourceArchiveTemp.delete()
                 inputFile.inputStream().buffered().use { input ->
-                    FileOutputStream(sourceArchive).use { output ->
+                    FileOutputStream(sourceArchiveTemp).use { output ->
                         input.copyTo(output)
                         output.fd.sync()
                     }
+                }
+                check(sourceArchiveTemp.isFile && sourceArchiveTemp.length() == inputFile.length()) {
+                    "Не удалось сохранить исходную фотографию для сравнения"
+                }
+                sourceArchive.delete()
+                check(sourceArchiveTemp.renameTo(sourceArchive)) {
+                    "Не удалось завершить сохранение исходной фотографии"
                 }
             }
 
@@ -134,6 +143,7 @@ class PhotoEnhancementWorker(
             // It is never a valid result, so remove it before propagating cancel.
             runCatching { outputFile.delete() }
             runCatching { sourceArchive.delete() }
+            runCatching { sourceArchiveTemp.delete() }
             // Explicit user cancellation should release the input immediately.
             // A system stop may be retried, so retain the source only when the
             // persisted WorkInfo is not terminally CANCELLED. If the state cannot
@@ -148,6 +158,7 @@ class PhotoEnhancementWorker(
         } catch (error: Exception) {
             outputFile.delete()
             sourceArchive.delete()
+            sourceArchiveTemp.delete()
             Result.failure(
                 workDataOf(KEY_ERROR to (error.localizedMessage ?: error.javaClass.simpleName))
             )
