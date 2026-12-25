@@ -16,6 +16,9 @@ import java.net.URL
 import java.security.MessageDigest
 import java.util.Properties
 
+private val CONTENT_RANGE_PATTERN =
+    Regex("^bytes\\\\s+(\\\\d+)-(\\\\d+)/(\\\\d+|\\\\*)$", RegexOption.IGNORE_CASE)
+
 data class ContentRange(
     val start: Long,
     val endInclusive: Long,
