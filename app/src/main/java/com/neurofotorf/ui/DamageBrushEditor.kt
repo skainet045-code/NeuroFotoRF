@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -28,9 +29,11 @@ fun DamageBrushEditor(
     onStrokesChange: (List<BrushStroke>) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val currentStrokes = rememberUpdatedState(strokes)
+    val currentOnStrokesChange = rememberUpdatedState(onStrokesChange)
     Box(modifier) {
         Canvas(
-            Modifier.fillMaxSize().pointerInput(bitmap.width, bitmap.height, strokes, brushWidthFraction) {
+            Modifier.fillMaxSize().pointerInput(bitmap.width, bitmap.height, brushWidthFraction) {
                 fun imageRect(): Rect {
                     val scale = min(size.width / bitmap.width.toFloat(), size.height / bitmap.height.toFloat())
                     val width = bitmap.width * scale
@@ -50,14 +53,15 @@ fun DamageBrushEditor(
                 detectDragGestures(
                     onDragStart = { point ->
                         normalized(point)?.let { start ->
-                            onStrokesChange(strokes + BrushStroke(listOf(start), brushWidthFraction))
+                            currentOnStrokesChange.value(currentStrokes.value + BrushStroke(listOf(start), brushWidthFraction))
                         }
                     },
                     onDrag = { change, _ ->
                         change.consume()
                         val point = normalized(change.position) ?: return@detectDragGestures
-                        val last = strokes.lastOrNull() ?: return@detectDragGestures
-                        onStrokesChange(strokes.dropLast(1) + last.copy(points = last.points + point))
+                        val activeStrokes = currentStrokes.value
+                        val last = activeStrokes.lastOrNull() ?: return@detectDragGestures
+                        currentOnStrokesChange.value(activeStrokes.dropLast(1) + last.copy(points = last.points + point))
                     }
                 )
             }
@@ -67,7 +71,6 @@ fun DamageBrushEditor(
             val height = bitmap.height * scale
             val left = (size.width - width) / 2f
             val top = (size.height - height) / 2f
-            val destination = Rect(left, top, left + width, top + height)
             drawImage(
                 bitmap.asImageBitmap(),
                 dstOffset = androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()),
