@@ -18,20 +18,35 @@ object FaceAlignmentBitmap {
         outputSize: Int = 512
     ): Bitmap {
         require(!source.isRecycled) { "Source bitmap is recycled" }
-        require(face.bounds.right <= source.width && face.bounds.bottom <= source.height)
+        require(outputSize >= 64)
+        require(
+            face.bounds.left >= 0 && face.bounds.top >= 0 &&
+                face.bounds.right <= source.width && face.bounds.bottom <= source.height &&
+                face.bounds.right > face.bounds.left && face.bounds.bottom > face.bounds.top
+        ) { "Face bounds are outside the source bitmap" }
+
+        // ML Kit names landmarks from the subject's perspective. Normalize them
+        // to image-left/image-right so the canonical transform never flips a
+        // frontal face by 180 degrees merely because of landmark naming.
+        val eyes = listOf(
+            requireNotNull(face.leftEye) { "Left eye landmark is missing" },
+            requireNotNull(face.rightEye) { "Right eye landmark is missing" }
+        ).sortedBy { it.x }
         val transform = FaceAlignmentGeometry.fromEyeLandmarks(
-            face.leftEye,
-            face.rightEye,
+            eyes[0],
+            eyes[1],
             outputSize
         )
+        val cos = kotlin.math.cos(transform.rotationRadians)
+        val sin = kotlin.math.sin(transform.rotationRadians)
         val matrix = Matrix().apply {
             setValues(
                 floatArrayOf(
-                    transform.scale * kotlin.math.cos(transform.rotationRadians),
-                    -transform.scale * kotlin.math.sin(transform.rotationRadians),
+                    transform.scale * cos,
+                    -transform.scale * sin,
                     transform.translateX,
-                    transform.scale * kotlin.math.sin(transform.rotationRadians),
-                    transform.scale * kotlin.math.cos(transform.rotationRadians),
+                    transform.scale * sin,
+                    transform.scale * cos,
                     transform.translateY,
                     0f, 0f, 1f
                 )
