@@ -1,0 +1,26 @@
+package com.neurofotorf.image
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ProcessingSummaryFormatterTest {
+    @Test fun formatsKnownStagesAndTotal() {
+        val result = ProcessingSummaryFormatter.format("decode=120;model_startup=2500;tiled_processing=8400;jpeg_encode=300")
+        assertTrue(result.contains("чтение фото 120 мс"))
+        assertTrue(result.contains("запуск модели 2.5 с"))
+        assertTrue(result.contains("обработка 8.4 с"))
+        assertTrue(result.contains("всего 11.3 с"))
+    }
+    @Test fun ignoresUnknownAndMalformedEntries() {
+        val result = ProcessingSummaryFormatter.format("decode=50;unknown=90;bad;lama=nope")
+        assertEquals("Время этапов: чтение фото 50 мс · всего 50 мс", result)
+    }
+    @Test fun emptyOrInvalidSummaryProducesNoUiText() {
+        assertEquals("", ProcessingSummaryFormatter.format(""))
+        assertEquals("", ProcessingSummaryFormatter.format("unknown=5;bad"))
+    }
+    @Test fun rejectsNegativeDurations() {
+        assertEquals("", ProcessingSummaryFormatter.format("decode=-1"))
+    }
+}
