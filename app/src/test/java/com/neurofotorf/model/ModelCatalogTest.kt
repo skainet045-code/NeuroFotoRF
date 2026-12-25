@@ -1,5 +1,6 @@
 package com.neurofotorf.model
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,5 +45,24 @@ class ModelCatalogTest {
     @Test
     fun onlyRuntimeVerifiedModelIsInActiveCatalog() {
         assertEquals(listOf(ModelCatalog.REAL_ESRGAN_X4PLUS), ModelCatalog.models)
+    }
+
+    @Test
+    fun apkManifestActiveEntryMatchesLegacyRuntimeContract() {
+        val candidates = listOf(
+            File("src/main/assets/models-manifest.json"),
+            File("app/src/main/assets/models-manifest.json"),
+            File("../app/src/main/assets/models-manifest.json")
+        )
+        val manifestFile = candidates.firstOrNull { it.isFile }
+            ?: error("Could not locate app/src/main/assets/models-manifest.json from test working directory")
+        val manifest = ModelManifestParser.parse(manifestFile.readText())
+        val activeDefinitions = manifest.models
+            .filter { it.downloadable && it.status == ManifestModelStatus.ACTIVE }
+            .map { it.toDownloadDefinition() }
+
+        assertEquals(listOf(ModelCatalog.REAL_ESRGAN_X4PLUS), activeDefinitions)
+        assertEquals(1, manifest.models.count { it.downloadable })
+        assertTrue(manifest.models.any { it.id == "liveportrait-pipeline" && !it.downloadable })
     }
 }
