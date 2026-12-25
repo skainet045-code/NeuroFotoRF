@@ -102,6 +102,15 @@ class PhotoEnhancementWorker(
             // Scale its pixel budget with the app heap class so 4x inference
             // does not turn into a 96 MB output allocation on modest phones.
             val maxOutputPixels = TiledOutputSize.maxOutputPixelsForMemoryClass(memoryClassMb)
+            // Keep the actual output scale explicit: the model may infer at x4 per tile,
+            // while the final ARGB_8888 bitmap is resized to stay within the heap budget.
+            val modelScale = inference?.scaleFactor ?: 1
+            val outputDimensions = TiledOutputSize.calculate(
+                decoded.width,
+                decoded.height,
+                modelScale,
+                maxOutputPixels
+            )
             val processor = TiledOnnxProcessor(
                 inference = inference,
                 tileSize = tileSize,
@@ -165,6 +174,10 @@ class PhotoEnhancementWorker(
                     KEY_OUTPUT_FILE to outputFile.absolutePath,
                     KEY_USED_AI to (inference != null),
                     KEY_MODEL_WARNING to modelWarning.orEmpty(),
+                    KEY_OUTPUT_SCALE to outputDimensions.scale,
+                    KEY_MODEL_SCALE to modelScale,
+                    KEY_OUTPUT_WIDTH to outputDimensions.width,
+                    KEY_OUTPUT_HEIGHT to outputDimensions.height,
                     KEY_REQUESTED_AT to requestedAt
                 )
             )
@@ -245,6 +258,10 @@ class PhotoEnhancementWorker(
         const val KEY_OUTPUT_FILE = "output_file"
         const val KEY_USED_AI = "used_ai"
         const val KEY_MODEL_WARNING = "model_warning"
+        const val KEY_OUTPUT_SCALE = "output_scale"
+        const val KEY_MODEL_SCALE = "model_scale"
+        const val KEY_OUTPUT_WIDTH = "output_width"
+        const val KEY_OUTPUT_HEIGHT = "output_height"
         const val KEY_ERROR = "error"
         const val UNIQUE_WORK_NAME = "neurofoto-photo-enhancement"
         private const val CHANNEL_ID = "neurofoto_processing"

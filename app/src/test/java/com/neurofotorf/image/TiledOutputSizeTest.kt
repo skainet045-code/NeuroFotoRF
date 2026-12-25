@@ -52,4 +52,42 @@ class TiledOutputSizeTest {
         }
     }
 
+    @Test
+    fun fullX4IsReportedOnlyWhenTheOutputBudgetCanHoldIt() {
+        val small = TiledOutputSize.calculate(
+            sourceWidth = 640,
+            sourceHeight = 480,
+            modelScale = 4,
+            maxOutputPixels = 16_000_000L
+        )
+        assertEquals(4f, small.scale, 0.0001f)
+        assertEquals(2560, small.width)
+        assertEquals(1920, small.height)
+
+        val large = TiledOutputSize.calculate(
+            sourceWidth = 8_000,
+            sourceHeight = 6_000,
+            modelScale = 4,
+            maxOutputPixels = 16_000_000L
+        )
+        assertTrue(large.scale < 1f)
+        assertTrue(large.width.toLong() * large.height.toLong() <= 16_000_000L)
+    }
+
+    @Test
+    fun finalScaleReflectsTheActualMemoryBoundedOutputDimensions() {
+        val result = TiledOutputSize.calculate(
+            sourceWidth = 4_000,
+            sourceHeight = 3_000,
+            modelScale = 4,
+            maxOutputPixels = 12_800_000L
+        )
+        val actualScaleX = result.width.toFloat() / 4_000f
+        val actualScaleY = result.height.toFloat() / 3_000f
+
+        assertEquals(result.scale, actualScaleX, 0.001f)
+        assertEquals(result.scale, actualScaleY, 0.001f)
+        assertTrue(result.scale < 4f)
+    }
+
 }

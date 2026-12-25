@@ -102,7 +102,7 @@ private fun NeuroFotoScreen() {
         modelAvailable = installedModelIsUsable
         modelChecking = false
         modelMessage = if (installedModelIsUsable) {
-            "Модель Real-ESRGAN x4 проверена и готова: каждый режим сначала выполняет нейросетевое увеличение, затем применяет выбранную настройку."
+            "Модель Real-ESRGAN x4 проверена. Она обрабатывает каждый тайл в x4; итоговое разрешение автоматически ограничивается доступной памятью телефона и показывается после обработки."
         } else {
             "AI-модель не найдена или не прошла проверку. Скачайте её заново для нейросетевого увеличения."
         }
@@ -254,10 +254,28 @@ private fun NeuroFotoScreen() {
                             modelAvailable = false
                             modelMessage = "AI-модель повреждена или несовместима. Скачайте её заново."
                         }
+                        val outputScale = info.outputData.getFloat(
+                            PhotoEnhancementWorker.KEY_OUTPUT_SCALE,
+                            1f
+                        )
+                        val modelScale = info.outputData.getInt(
+                            PhotoEnhancementWorker.KEY_MODEL_SCALE,
+                            1
+                        )
+                        val outputDimensions = "%d×%d".format(
+                            info.outputData.getInt(PhotoEnhancementWorker.KEY_OUTPUT_WIDTH, processed.width),
+                            info.outputData.getInt(PhotoEnhancementWorker.KEY_OUTPUT_HEIGHT, processed.height)
+                        )
+                        val scaleLabel = "%.2f×".format(outputScale)
                         message = when {
-                            usedAi -> "Готово · Real-ESRGAN x4 · обработка завершена в фоне"
-                            !modelWarning.isNullOrBlank() -> "Готово · локальная обработка. AI-модель не прошла проверку — её можно скачать заново."
-                            else -> "Готово · локальная обработка завершена в фоне"
+                            usedAi && outputScale + 0.01f < modelScale ->
+                                "Готово · Real-ESRGAN обработал тайлы в x$modelScale, итоговый размер ограничен памятью: $scaleLabel ($outputDimensions)."
+                            usedAi ->
+                                "Готово · Real-ESRGAN x$modelScale · $outputDimensions · обработка завершена в фоне"
+                            !modelWarning.isNullOrBlank() ->
+                                "Готово · локальные фильтры · итоговый масштаб $scaleLabel ($outputDimensions). AI-модель не прошла проверку — её можно скачать заново."
+                            else ->
+                                "Готово · локальная обработка · итоговый масштаб $scaleLabel ($outputDimensions)"
                         }
                     } else {
                         message = "Обработка завершена, но результат не удалось открыть."
@@ -426,7 +444,7 @@ private fun NeuroFotoScreen() {
                         Triple(
                             EnhancementMode.SUPER_SHARP_X2,
                             "Детализация",
-                            "Нейросетевое увеличение x4 с более сильным акцентом на резкость."
+                            "Обработка тайлов моделью x4 с более сильной резкостью; итоговый масштаб зависит от размера фото и доступной памяти."
                         ),
                         Triple(
                             EnhancementMode.COLOR,
@@ -436,17 +454,17 @@ private fun NeuroFotoScreen() {
                         Triple(
                             EnhancementMode.DENOISE,
                             "Убрать шум",
-                            "Сначала AI-увеличение x4, затем подавление шума с сохранением границ."
+                            "Сначала обработка тайлов моделью x4, затем подавление шума; итоговый масштаб зависит от лимита памяти."
                         ),
                         Triple(
                             EnhancementMode.DETAIL,
                             "Микродетали",
-                            "AI-увеличение x4 с дополнительным подчёркиванием микродеталей."
+                            "Обработка тайлов моделью x4 с дополнительным подчёркиванием микродеталей."
                         ),
                         Triple(
                             EnhancementMode.QUALITY,
                             "Тон и контраст",
-                            "AI-увеличение x4 с мягкой коррекцией тона и контраста."
+                            "Обработка тайлов моделью x4 с мягкой коррекцией тона и контраста."
                         )
                     ).forEach { (value, label, description) ->
                         Row(
@@ -496,7 +514,7 @@ private fun NeuroFotoScreen() {
                     Text("AI-модель Real-ESRGAN x4", color = Color.White,
                         style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Загружается один раз (~64 МБ). После этого обработка работает локально.",
+                        "Загружается один раз (~64 МБ). Инференс выполняется тайлами; итоговый размер результата ограничивается памятью телефона, точный масштаб показывается после обработки.",
                         color = Color(0xFF9AA3B2),
                         style = MaterialTheme.typography.bodySmall
                     )
