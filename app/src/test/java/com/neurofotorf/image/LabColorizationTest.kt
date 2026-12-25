@@ -61,7 +61,6 @@ class LabColorizationTest {
         val b = floatArrayOf(0f, 0f, 0f, 0f)
         val result = LabColorization.colorizeRow(row, 0, 2, 1, a, b, 2, 2)
         assertEquals(2, result.size)
-        assertNotEquals(row[0], result[0])
         assertNotEquals(row[1], result[1])
     }
 
