@@ -69,6 +69,7 @@ class PhotoEnhancementWorker(
         var modelWarning: String? = null
         var usedInpainting = false
         var preserveInputForRetry = false
+        var workloadSummary = ""
         val profiler = ProcessingProfiler()
         return try {
             val decodeStarted = SystemClock.elapsedRealtime()
@@ -170,6 +171,26 @@ class PhotoEnhancementWorker(
                 modelScale,
                 maxOutputPixels
             )
+            val inferenceDimensions = TiledOutputSize.inferenceInputDimensions(
+                outputDimensions.width,
+                outputDimensions.height,
+                modelScale
+            )
+            val tileCount = ImageTiler.createTiles(
+                inferenceDimensions.width,
+                inferenceDimensions.height,
+                tileSize,
+                8
+            ).size
+            workloadSummary = listOf(
+                "source_width=${processingSource.width}",
+                "source_height=${processingSource.height}",
+                "inference_width=${inferenceDimensions.width}",
+                "inference_height=${inferenceDimensions.height}",
+                "output_width=${outputDimensions.width}",
+                "output_height=${outputDimensions.height}",
+                "tiles=$tileCount"
+            ).joinToString(";")
             val processor = TiledOnnxProcessor(
                 inference = inference,
                 tileSize = tileSize,
@@ -249,6 +270,7 @@ class PhotoEnhancementWorker(
                     KEY_OUTPUT_HEIGHT to outputDimensions.height,
                     KEY_PERFORMANCE_SUMMARY to performanceSummary,
                     KEY_EXECUTION_PROVIDER to (inference?.executionProviderName ?: ""),
+                    KEY_WORKLOAD_SUMMARY to workloadSummary,
                     KEY_REQUESTED_AT to requestedAt
                 )
             )
@@ -277,6 +299,7 @@ class PhotoEnhancementWorker(
                 workDataOf(
                     KEY_ERROR to (error.localizedMessage ?: error.javaClass.simpleName),
                     KEY_PERFORMANCE_SUMMARY to profiler.summary(),
+                    KEY_WORKLOAD_SUMMARY to workloadSummary,
                     KEY_REQUESTED_AT to requestedAt
                 )
             )
@@ -341,6 +364,7 @@ class PhotoEnhancementWorker(
         const val KEY_OUTPUT_HEIGHT = "output_height"
         const val KEY_PERFORMANCE_SUMMARY = "performance_summary"
         const val KEY_EXECUTION_PROVIDER = "execution_provider"
+        const val KEY_WORKLOAD_SUMMARY = "workload_summary"
         const val KEY_ERROR = "error"
         const val UNIQUE_WORK_NAME = "neurofoto-photo-enhancement"
         private const val CHANNEL_ID = "neurofoto_processing"
