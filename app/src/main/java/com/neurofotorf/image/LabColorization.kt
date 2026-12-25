@@ -31,16 +31,23 @@ object LabColorization {
             val aa = a[index].takeIf { it.isFinite() }?.toDouble()?.coerceIn(-128.0, 127.0) ?: 0.0
             val bb = b[index].takeIf { it.isFinite() }?.toDouble()?.coerceIn(-128.0, 127.0) ?: 0.0
             val fy = (l + 16.0) / 116.0
-            val x = D65_X * labInverse(fy + aa / 500.0)
             val y = D65_Y * labInverse(fy)
-            val z = D65_Z * labInverse(fy - bb / 200.0)
-            val red = 3.2404542 * x - 1.5371385 * y - 0.4985314 * z
-            val green = -0.9692660 * x + 1.8760108 * y + 0.0415560 * z
-            val blue = 0.0556434 * x - 0.2040259 * y + 1.0572252 * z
-            val ri = (linearToSrgb(red) * 255.0).toInt().coerceIn(0, 255)
-            val gi = (linearToSrgb(green) * 255.0).toInt().coerceIn(0, 255)
-            val bi = (linearToSrgb(blue) * 255.0).toInt().coerceIn(0, 255)
-            (0xff shl 24) or (ri shl 16) or (gi shl 8) or bi
+            if (aa == 0.0 && bb == 0.0) {
+                // Keep the neutral axis exactly neutral; rounded XYZ/RGB matrices can
+                // otherwise introduce a one-level channel tint in grayscale pixels.
+                val gray = (linearToSrgb(y) * 255.0).toInt().coerceIn(0, 255)
+                (0xff shl 24) or (gray shl 16) or (gray shl 8) or gray
+            } else {
+                val x = D65_X * labInverse(fy + aa / 500.0)
+                val z = D65_Z * labInverse(fy - bb / 200.0)
+                val red = 3.2404542 * x - 1.5371385 * y - 0.4985314 * z
+                val green = -0.9692660 * x + 1.8760108 * y + 0.0415560 * z
+                val blue = 0.0556434 * x - 0.2040259 * y + 1.0572252 * z
+                val ri = (linearToSrgb(red) * 255.0).toInt().coerceIn(0, 255)
+                val gi = (linearToSrgb(green) * 255.0).toInt().coerceIn(0, 255)
+                val bi = (linearToSrgb(blue) * 255.0).toInt().coerceIn(0, 255)
+                (0xff shl 24) or (ri shl 16) or (gi shl 8) or bi
+            }
         }
     }
 
