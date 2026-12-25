@@ -586,10 +586,6 @@ private fun NeuroFotoScreen() {
                                 enabled = (brushStrokes.isNotEmpty() || suggestionMask != null) && !busy && !detectingDamage,
                                 onClick = { brushStrokes = emptyList(); suggestionMask = null; detectionMessage = "Выделение очищено." }
                             ) { Text("Очистить") }
-                            OutlinedButton(
-                                enabled = brushStrokes.isNotEmpty() && !busy,
-                                onClick = { brushStrokes = brushStrokes.dropLast(1) }
-                            ) { Text("Отменить мазок") }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
