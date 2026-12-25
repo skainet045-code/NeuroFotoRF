@@ -76,6 +76,7 @@ private fun NeuroFotoScreen() {
     var processingStartedAt by remember { mutableLongStateOf(0L) }
     var processingElapsedSeconds by remember { mutableLongStateOf(0L) }
     var busy by remember { mutableStateOf(false) }
+    var cancellationRequested by remember { mutableStateOf(false) }
     var loadingPhoto by remember { mutableStateOf(false) }
     var modelBusy by remember { mutableStateOf(false) }
     var modelProgress by remember { mutableFloatStateOf(0f) }
@@ -329,10 +330,15 @@ private fun NeuroFotoScreen() {
                     }
                     if (original == null && restored != null) original = restored
                 }
-                message = "Обработка продолжается в фоне…"
+                message = if (cancellationRequested) {
+                    "Запрос отмены принят. Остановим обработку после текущего тайла…"
+                } else {
+                    "Обработка продолжается в фоне…"
+                }
             }
             androidx.work.WorkInfo.State.SUCCEEDED -> {
                 busy = false
+                cancellationRequested = false
                 progress = 1f
                 if (handledTerminalWorkId != info.id) {
                     handledTerminalWorkId = info.id
@@ -393,6 +399,7 @@ private fun NeuroFotoScreen() {
             }
             androidx.work.WorkInfo.State.FAILED -> {
                 busy = false
+                cancellationRequested = false
                 if (handledTerminalWorkId != info.id) {
                     handledTerminalWorkId = info.id
                     performanceDetails = ProcessingSummaryFormatter.format(
@@ -406,7 +413,10 @@ private fun NeuroFotoScreen() {
             }
             androidx.work.WorkInfo.State.CANCELLED -> {
                 busy = false
-                message = "Обработка отменена"
+                cancellationRequested = false
+                currentTileNumber = 0
+                currentTileStartedAt = 0L
+                message = "Обработка отменена. Исходная фотография сохранена."
             }
         }
     }
@@ -915,12 +925,13 @@ private fun NeuroFotoScreen() {
                         onClick = {
                             WorkManager.getInstance(context)
                                 .cancelUniqueWork(PhotoEnhancementWorker.UNIQUE_WORK_NAME)
-                            busy = false
-                            message = "Отменяем обработку…"
+                            cancellationRequested = true
+                            message = "Запрос отмены отправлен. Остановим обработку после текущего тайла…"
                         },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        enabled = !cancellationRequested
                     ) {
-                        Text("Отменить")
+                        Text(if (cancellationRequested) "Отмена запрошена…" else "Отменить")
                     }
                 }
             }
