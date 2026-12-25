@@ -71,6 +71,17 @@ private fun NeuroFotoScreen() {
     var message by remember { mutableStateOf("Фото остаётся на устройстве") }
     var mode by remember { mutableStateOf(EnhancementMode.PORTRAIT) }
 
+    // Bitmaps are native allocations. Release replaced images only after Compose
+    // has disposed the UI that was displaying them.
+    DisposableEffect(original) {
+        val displayedOriginal = original
+        onDispose { displayedOriginal?.recycle() }
+    }
+    DisposableEffect(result) {
+        val displayedResult = result
+        onDispose { displayedResult?.recycle() }
+    }
+
     LaunchedEffect(context) {
         val installedModelIsUsable = withContext(Dispatchers.IO) {
             val modelFile = ModelCatalog.file(context)
