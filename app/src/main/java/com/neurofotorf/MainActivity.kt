@@ -97,11 +97,9 @@ private fun NeuroFotoScreen() {
                 busy = true
                 progress = info.progress.getFloat(PhotoEnhancementWorker.KEY_PROGRESS, 0f)
                 if (original == null) {
-                    val restored: Bitmap? = withContext(Dispatchers.IO) {
-                        File(context.filesDir, "processing").listFiles()
-                            ?.filter { it.isFile && it.name.startsWith("input-") && it.extension == "jpg" }
-                            ?.maxByOrNull { it.lastModified() }
-                            ?.let { file -> BitmapFactory.decodeFile(file.absolutePath) }
+                    val activeInputPath = info.progress.getString(PhotoEnhancementWorker.KEY_INPUT_FILE)
+                    val restored: Bitmap? = activeInputPath?.let { path ->
+                        withContext(Dispatchers.IO) { BitmapFactory.decodeFile(path) }
                     }
                     if (original == null && restored != null) original = restored
                 }
