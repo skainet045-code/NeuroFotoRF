@@ -72,9 +72,22 @@ private fun NeuroFotoScreen() {
     var mode by remember { mutableStateOf(EnhancementMode.PORTRAIT) }
 
     LaunchedEffect(context) {
-        modelAvailable = ModelCatalog.file(context).isFile
-        if (modelAvailable) {
-            modelMessage = "Модель Real-ESRGAN x4 готова: каждый режим сначала выполняет нейросетевое увеличение, затем применяет выбранную настройку."
+        val installedModelIsUsable = withContext(Dispatchers.IO) {
+            val modelFile = ModelCatalog.file(context)
+            if (!modelFile.isFile || modelFile.length() == 0L) {
+                false
+            } else {
+                runCatching {
+                    RealEsrganModel.open(context).close()
+                    true
+                }.getOrDefault(false)
+            }
+        }
+        modelAvailable = installedModelIsUsable
+        modelMessage = if (installedModelIsUsable) {
+            "Модель Real-ESRGAN x4 проверена и готова: каждый режим сначала выполняет нейросетевое увеличение, затем применяет выбранную настройку."
+        } else {
+            "AI-модель не найдена или не прошла проверку. Скачайте её заново для нейросетевого увеличения."
         }
     }
 
