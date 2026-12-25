@@ -81,6 +81,19 @@ object DamageCandidateDetector {
                 if (neighbors >= 1) cleaned[index] = 1
             }
         }
-        return Detection(width, height, cleaned)
+        // Give LaMa a repairable-width region rather than a one-pixel centerline.
+        // Suggestions remain conservative: expand only already-connected candidates
+        // by one analysis pixel in every direction.
+        val expanded = ByteArray(cleaned.size)
+        for (y in 1 until height - 1) {
+            for (x in 1 until width - 1) {
+                val index = y * width + x
+                if (cleaned[index].toInt() == 0) continue
+                for (dy in -1..1) for (dx in -1..1) {
+                    expanded[(y + dy) * width + x + dx] = 1
+                }
+            }
+        }
+        return Detection(width, height, expanded)
     }
 }
