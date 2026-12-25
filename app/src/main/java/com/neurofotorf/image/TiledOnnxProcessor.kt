@@ -75,6 +75,7 @@ class TiledOnnxProcessor(
     suspend fun processToBitmap(
         source: Bitmap,
         mode: EnhancementMode,
+        onTileStarted: suspend (tileNumber: Int, totalTiles: Int, startedAtEpochMillis: Long) -> Unit = { _, _, _ -> },
         onProgress: suspend (completedTiles: Int, totalTiles: Int, lastTileMillis: Long, averageTileMillis: Long) -> Unit = { _, _, _, _ -> }
     ): Bitmap = withContext(Dispatchers.Default) {
         val dimensions = TiledOutputSize.calculate(
@@ -130,6 +131,7 @@ class TiledOnnxProcessor(
         try {
             tiles.forEachIndexed { index, tile ->
                 currentCoroutineContext().ensureActive()
+                onTileStarted(index + 1, tiles.size, System.currentTimeMillis())
                 val tileStartedAt = android.os.SystemClock.elapsedRealtime()
                 val input = createPaddedTile(inferenceSource, tile, tileSize)
                 val enhanced = try {
