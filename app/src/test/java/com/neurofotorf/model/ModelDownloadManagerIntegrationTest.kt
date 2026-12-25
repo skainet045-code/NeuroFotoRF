@@ -154,10 +154,10 @@ class ModelDownloadManagerIntegrationTest {
         licenseUrl = "https://example.com/LICENSE",
         provenanceUrl = "https://example.com/model",
         inputTensors = listOf(
-            ModelTensorSpec("input", "FLOAT32", listOf(1, 3, -1, -1), "NCHW", "RGB", 0f, 1f)
+            ModelTensorSpec("input", "FLOAT32", listOf(1L, 3L, -1L, -1L), "NCHW", "RGB", 0f, 1f)
         ),
         outputTensors = listOf(
-            ModelTensorSpec("output", "FLOAT32", listOf(1, 3, -1, -1), "NCHW", "RGB", 0f, 1f)
+            ModelTensorSpec("output", "FLOAT32", listOf(1L, 3L, -1L, -1L), "NCHW", "RGB", 0f, 1f)
         )
     )
 
@@ -211,8 +211,8 @@ class ModelDownloadManagerIntegrationTest {
 
         override fun getInputStream() = ByteArrayInputStream(body)
 
-        override fun setRequestProperty(key: String?, value: String?) {
-            if (key != null && value != null) requestProperties[key] = value
+        override fun setRequestProperty(key: String, value: String) {
+            requestProperties[key] = value
         }
     }
 
