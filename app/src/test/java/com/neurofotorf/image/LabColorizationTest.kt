@@ -17,7 +17,7 @@ class LabColorizationTest {
             val b = result[i] and 0xff
             assertEquals(r, g)
             assertEquals(g, b)
-            assertEquals(source[i] ushr 16 and 0xff, r, 2)
+            assertEquals((source[i] ushr 16 and 0xff).toFloat(), r.toFloat(), 2f)
         }
     }
 
