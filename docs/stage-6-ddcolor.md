@@ -22,7 +22,7 @@
 ## Important limitations and release gate
 - Colorization estimates plausible colors; it cannot recover the historically correct colors from a grayscale image.
 - The model is 135 MB and can require substantial additional RAM for ONNX Runtime. No device-specific memory, latency, NNAPI compatibility or visual-quality claim is made.
-- The model card declares Apache-2.0. The upstream checkpoint was trained on ImageNet; ImageNet access terms limit dataset use to non-commercial research and education. Whether those terms extend to trained weights is not settled here. Obtain a separate legal review before any commercial or public-store release.
+- The model card declares Apache-2.0. The upstream checkpoint was trained on ImageNet; the [official ImageNet access agreement](https://image-net.org/accessagreement) limits dataset use to non-commercial research and education. Whether those terms extend to trained weights is not settled here. Obtain a separate legal review before any commercial or public-store release.
 - CI does not download the 135 MB model, so CI verifies app compilation, unit tests and lint, not model inference.
 - No physical Android device was available for runtime testing.
 
