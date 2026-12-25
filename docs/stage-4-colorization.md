@@ -31,3 +31,5 @@ Unit tests cover neutral grayscale round-trip, chroma application, invalid
 dimensions and non-finite predictions. CI build/tests/lint validate source
 integration. They do not validate model inference or visual colorization
 quality; no approved model is currently enabled.
+
+This pull request is based on the Stage 3 branch and targets main so the CI run validates the complete cumulative application state (Stages 1–4). Stage 3 remains separately reviewable in PR #3; neither pull request is merged automatically.
