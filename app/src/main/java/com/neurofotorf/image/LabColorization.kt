@@ -65,6 +65,63 @@ object LabColorization {
         }
     }
 
+
+    /** Converts model input pixels to neutral RGB while preserving source L*. */
+    fun neutralGrayPixels(argb: IntArray, width: Int, height: Int): IntArray {
+        val luminance = extractLuminance(argb, width, height)
+        return applyChroma(luminance, FloatArray(argb.size), FloatArray(argb.size))
+    }
+
+    /**
+     * Applies bilinearly sampled model chroma to one source row. Only row-sized
+     * scratch arrays are allocated, so full-resolution L* is never materialized.
+     */
+    fun colorizeRow(
+        sourceRow: IntArray,
+        y: Int,
+        sourceWidth: Int,
+        sourceHeight: Int,
+        chromaA: FloatArray,
+        chromaB: FloatArray,
+        chromaWidth: Int,
+        chromaHeight: Int
+    ): IntArray {
+        require(sourceWidth > 0 && sourceHeight > 0 && y in 0 until sourceHeight)
+        require(sourceRow.size == sourceWidth)
+        require(chromaWidth > 0 && chromaHeight > 0)
+        val chromaCount = chromaWidth.toLong() * chromaHeight
+        require(chromaCount == chromaA.size.toLong() && chromaCount == chromaB.size.toLong()) {
+            "Chroma dimensions do not match model output"
+        }
+        val sampledA = FloatArray(sourceWidth)
+        val sampledB = FloatArray(sourceWidth)
+        val modelY = if (sourceHeight == 1) 0f else y.toFloat() * (chromaHeight - 1) / (sourceHeight - 1)
+        for (x in 0 until sourceWidth) {
+            val modelX = if (sourceWidth == 1) 0f else x.toFloat() * (chromaWidth - 1) / (sourceWidth - 1)
+            sampledA[x] = sampleBilinear(chromaA, chromaWidth, chromaHeight, modelX, modelY)
+            sampledB[x] = sampleBilinear(chromaB, chromaWidth, chromaHeight, modelX, modelY)
+        }
+        return applyChroma(extractLuminance(sourceRow, sourceWidth, 1), sampledA, sampledB)
+    }
+
+    private fun sampleBilinear(
+        values: FloatArray,
+        width: Int,
+        height: Int,
+        x: Float,
+        y: Float
+    ): Float {
+        val left = x.toInt().coerceIn(0, width - 1)
+        val top = y.toInt().coerceIn(0, height - 1)
+        val right = (left + 1).coerceAtMost(width - 1)
+        val bottom = (top + 1).coerceAtMost(height - 1)
+        val fx = (x - left).coerceIn(0f, 1f)
+        val fy = (y - top).coerceIn(0f, 1f)
+        val topValue = values[top * width + left] * (1f - fx) + values[top * width + right] * fx
+        val bottomValue = values[bottom * width + left] * (1f - fx) + values[bottom * width + right] * fx
+        return topValue * (1f - fy) + bottomValue * fy
+    }
+
     private fun srgbToLinear(value: Double): Double =
         if (value <= 0.04045) value / 12.92 else Math.pow((value + 0.055) / 1.055, 2.4)
 
