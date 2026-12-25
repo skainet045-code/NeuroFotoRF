@@ -545,7 +545,8 @@ private fun NeuroFotoScreen() {
                             valueRange = 0.006f..0.06f,
                             enabled = !busy
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(
                                 enabled = original != null && !busy && !detectingDamage,
                                 onClick = {
@@ -589,16 +590,19 @@ private fun NeuroFotoScreen() {
                                 enabled = brushStrokes.isNotEmpty() && !busy,
                                 onClick = { brushStrokes = brushStrokes.dropLast(1) }
                             ) { Text("Отменить мазок") }
-                            OutlinedButton(
-                                enabled = brushStrokes.isNotEmpty() && !busy,
-                                onClick = { brushStrokes = emptyList() }
-                            ) { Text("Очистить") }
-                            Text(
-                                if (brushStrokes.isEmpty() && suggestionMask == null) "Не выделено"
-                                else "Мазков: ${brushStrokes.size}",
-                                color = Color(0xFF9AA3B2),
-                                modifier = Modifier.align(Alignment.CenterVertically)
-                            )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedButton(
+                                    enabled = brushStrokes.isNotEmpty() && !busy && !detectingDamage,
+                                    onClick = { brushStrokes = brushStrokes.dropLast(1) }
+                                ) { Text("Отменить мазок") }
+                                Text(
+                                    if (brushStrokes.isEmpty() && suggestionMask == null) "Не выделено"
+                                    else "Мазков: ${brushStrokes.size}",
+                                    color = Color(0xFF9AA3B2)
+                                )
+                            }
                         }
                         Text(detectionMessage, color = Color(0xFF9AA3B2),
                             style = MaterialTheme.typography.bodySmall)
