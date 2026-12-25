@@ -10,15 +10,19 @@ import com.neurofotorf.model.FaceRestorationOrtSessionValidator
 
 /** Runs one approved face-restoration graph; caller owns and closes the session. */
 object FaceRestorationOrtInference {
-    fun restore(alignedFace: Bitmap, session: OrtSession): Bitmap {
+    fun restore(
+        alignedFace: Bitmap,
+        session: OrtSession,
+        preferredOutputName: String? = null
+    ): Bitmap {
         require(!alignedFace.isRecycled) { "Aligned face bitmap is recycled" }
         val size = FaceRestorationModelContract.FACE_SIZE
         require(alignedFace.width == size && alignedFace.height == size) {
             "Face input must be 512x512"
         }
-        // Resolve actual graph names before allocating the input tensor. Auxiliary outputs
-        // are ignored; only the unique RGB face image output is requested from ORT.
-        val io = FaceRestorationOrtSessionValidator.validate(session)
+        // Auxiliary outputs are ignored. If multiple face-sized outputs exist,
+        // model-specific configuration must name the intended output explicitly.
+        val io = FaceRestorationOrtSessionValidator.validate(session, preferredOutputName)
         val pixels = IntArray(size * size)
         alignedFace.getPixels(pixels, 0, size, 0, 0, size, size)
         val inputBuffer = FaceRestorationTensor.encodeInput(pixels, size, size)
