@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.neurofotorf.image.EnhancementMode
 import com.neurofotorf.image.DamageCandidateDetector
+import com.neurofotorf.image.OnDeviceFaceDetector
 import com.neurofotorf.image.PhotoDecoder
 import com.neurofotorf.image.PhotoEnhancementWorker
 import com.neurofotorf.model.LaMaModel
@@ -81,6 +82,8 @@ private fun NeuroFotoScreen() {
     var brushStrokes by remember { mutableStateOf<List<BrushStroke>>(emptyList()) }
     var suggestionMask by remember { mutableStateOf<Bitmap?>(null) }
     var detectingDamage by remember { mutableStateOf(false) }
+    var detectingFaces by remember { mutableStateOf(false) }
+    var faceMessage by remember { mutableStateOf("Обнаружение лиц работает локально; восстановление лицевой текстуры пока не подключено.") }
     var detectionMessage by remember { mutableStateOf("Автопоиск предлагает возможные царапины; результат нужно проверить вручную.") }
     var brushPreset by remember { mutableStateOf(RepairBrushPreset.SCRATCHES) }
     var brushWidth by remember { mutableFloatStateOf(RepairBrushPreset.SCRATCHES.defaultWidthFraction) }
@@ -625,6 +628,32 @@ private fun NeuroFotoScreen() {
                                 onClick = { brushStrokes = emptyList(); suggestionMask = null; detectionMessage = "Выделение очищено." }
                             ) { Text("Очистить") }
                             }
+                            OutlinedButton(
+                                enabled = original != null && !busy && !detectingDamage && !detectingFaces,
+                                onClick = {
+                                    val source = original ?: return@OutlinedButton
+                                    detectingFaces = true
+                                    faceMessage = "Ищем лица и ключевые точки…"
+                                    scope.launch {
+                                        try {
+                                            val faces = withContext(Dispatchers.IO) { OnDeviceFaceDetector.detect(source) }
+                                            val aligned = faces.count { it.hasFivePointAlignment }
+                                            faceMessage = if (faces.isEmpty()) {
+                                                "Лица не обнаружены. Маленькие или сильно повреждённые лица могут остаться незамеченными."
+                                            } else {
+                                                "Найдено лиц: ${faces.size}; полный набор из 5 ориентиров: $aligned. Это подготовка к выравниванию, не восстановление лица."
+                                            }
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (error: Exception) {
+                                            faceMessage = "Не удалось обнаружить лица: ${error.localizedMessage ?: error.javaClass.simpleName}"
+                                        } finally {
+                                            detectingFaces = false
+                                        }
+                                    }
+                                }
+                            ) { Text(if (detectingFaces) "Ищем лица…" else "Найти лица") }
+                            Text(faceMessage, color = Color(0xFF9AA3B2), style = MaterialTheme.typography.bodySmall)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 OutlinedButton(
