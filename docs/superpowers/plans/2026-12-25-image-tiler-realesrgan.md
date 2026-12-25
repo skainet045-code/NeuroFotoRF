@@ -40,12 +40,12 @@ Interfaces:
 - RgbNchwTensor.toInputBuffer(pixels: IntArray): FloatBuffer
 - RgbNchwTensor.toArgbPixels(buffer: FloatBuffer, width: Int, height: Int): IntArray
 
-- [ ] Write tests for planar RGB order, normalization, clamping, invalid buffer length, and non-finite output.
-- [ ] Run the new tests and confirm they fail because the converter does not exist.
-- [ ] Implement the converter using checked arithmetic and a direct input buffer.
-- [ ] Replace nested output arrays in OnnxTileInference with flat FloatBuffer conversion; close input tensor and result with use.
-- [ ] Run all unit tests, build debug APK, and lint.
-- [ ] Commit the task.
+- [x] Write tests for planar RGB order, normalization, clamping, invalid buffer length, and non-finite output.
+- [x] Run the new tests and confirm they fail because the converter does not exist.
+- [x] Implement the converter using checked arithmetic and a direct input buffer.
+- [x] Replace nested output arrays in OnnxTileInference with flat FloatBuffer conversion; close input tensor and result with use.
+- [x] Run all unit tests, build debug APK, and lint.
+- [x] Commit the task.
 
 ### Task 2: Extract ImageTiler
 
@@ -77,12 +77,12 @@ Interfaces:
 - enum class OrtExecutionProvider { NNAPI, XNNPACK, CPU }
 - OrtSessionProviderFallback.open(providers, openSession, validateSession): T for T : AutoCloseable.
 
-- [ ] Write tests proving order and that a failed session closes before the next provider opens.
-- [ ] Run tests and confirm they fail because the helper does not exist.
-- [ ] Implement sequential attempts with best-effort close and CPU fallback.
-- [ ] Configure Real-ESRGAN attempts: NNAPI only on API 27+, then XNNPACK, then CPU. Validate metadata and run the existing 128×128 smoke inference for each candidate.
-- [ ] Run all unit tests, build debug APK, and lint.
-- [ ] Commit the task.
+- [x] Write tests proving order and that a failed session closes before the next provider opens.
+- [x] Run tests and confirm they fail because the helper does not exist.
+- [x] Implement sequential attempts with best-effort close and CPU fallback.
+- [x] Configure Real-ESRGAN attempts: NNAPI only on API 27+, then XNNPACK, then CPU. Validate metadata and run the existing 128×128 smoke inference for each candidate.
+- [x] Run all unit tests, build debug APK, and lint.
+- [x] Commit the task.
 
 ### Final verification
 
