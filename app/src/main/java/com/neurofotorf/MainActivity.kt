@@ -65,6 +65,8 @@ private fun NeuroFotoScreen() {
     var original by remember { mutableStateOf<Bitmap?>(null) }
     var result by remember { mutableStateOf<Bitmap?>(null) }
     var progress by remember { mutableFloatStateOf(0f) }
+    var processingTilesCompleted by remember { mutableIntStateOf(0) }
+    var processingTilesTotal by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var loadingPhoto by remember { mutableStateOf(false) }
     var modelBusy by remember { mutableStateOf(false) }
@@ -290,6 +292,8 @@ private fun NeuroFotoScreen() {
             androidx.work.WorkInfo.State.RUNNING -> {
                 busy = true
                 progress = info.progress.getFloat(PhotoEnhancementWorker.KEY_PROGRESS, 0f)
+                processingTilesCompleted = info.progress.getInt(PhotoEnhancementWorker.KEY_TILES_COMPLETED, 0)
+                processingTilesTotal = info.progress.getInt(PhotoEnhancementWorker.KEY_TILES_TOTAL, 0)
                 if (original == null) {
                     val activeInputPath = info.progress.getString(PhotoEnhancementWorker.KEY_INPUT_FILE)
                     val restored: Bitmap? = activeInputPath?.let { path ->
@@ -898,6 +902,13 @@ private fun NeuroFotoScreen() {
                     progress = { progress },
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (processingTilesTotal > 0) {
+                    Text(
+                        "Обработано тайлов: $processingTilesCompleted из $processingTilesTotal",
+                        color = Color(0xFF9AA3B2),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
             Text(message, color = Color(0xFF9AA3B2), style = MaterialTheme.typography.bodySmall)
             if (performanceDetails.isNotBlank()) {

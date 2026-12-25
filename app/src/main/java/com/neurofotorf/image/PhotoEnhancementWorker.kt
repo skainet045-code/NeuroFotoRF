@@ -207,8 +207,11 @@ class PhotoEnhancementWorker(
                 // WorkManager updates are suspend calls: don't block the inference thread
                 // with runBlocking for every tile.
                 if (percent != lastProgressPercent) {
+                    val completedTiles = (fraction * tileCount).toInt().coerceIn(0, tileCount)
                     setProgress(workDataOf(
                         KEY_PROGRESS to overallFraction,
+                        KEY_TILES_COMPLETED to completedTiles,
+                        KEY_TILES_TOTAL to tileCount,
                         KEY_INPUT_FILE to inputFile.absolutePath,
                         KEY_REQUESTED_AT to requestedAt
                     ))
@@ -353,6 +356,8 @@ class PhotoEnhancementWorker(
         const val KEY_MODE = "enhancement_mode"
         const val KEY_REQUESTED_AT = "requested_at"
         const val KEY_PROGRESS = "progress"
+        const val KEY_TILES_COMPLETED = "tiles_completed"
+        const val KEY_TILES_TOTAL = "tiles_total"
         const val KEY_OUTPUT_FILE = "output_file"
         const val KEY_USED_AI = "used_ai"
         const val KEY_MASK_FILE = "mask_file"
