@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "catalog_revision": "2026-12-25",
+  "policy": {
+    "only_listed_artifacts_are_downloadable": true,
+    "model_binaries_are_not_bundled_in_the_apk": true,
+    "downloads_require_https": true,
+    "installation_requires_sha256_match": true,
+    "installation_is_atomic": true
+  },
+  "models": [
+    {
+      "id": "realesrgan-x4plus",
+      "display_name": "Real-ESRGAN x4plus (RRDBNet 23 blocks, FP32 ONNX)",
+      "task": "super_resolution",
+      "status": "active",
+      "file_name": "realesrgan-x4plus.onnx",
+      "format": "ONNX",
+      "precision": "FP32",
+      "reported_size": "63.95 MB",
+      "exact_size_bytes": null,
+      "size_note": "The upstream model card publishes a rounded MB size, not an exact byte count. The downloader therefore verifies the final SHA-256 and enforces an 80 MiB hard limit instead of pretending the rounded size is exact.",
+      "max_download_bytes": 83886080,
+      "revision": "107475e49b7d46412cc966481efccc3500955801",
+      "sha256": "4851ec156207d271f5328605d0582eeb851e656227da8aca093ced9e60789291",
+      "download_urls": [
+        "https://huggingface.co/skillsafe-ai/realesrgan-x4plus/resolve/107475e49b7d46412cc966481efccc3500955801/model.onnx",
+        "https://models.skillsafe.ai/realesrgan-x4plus@v0.2.5.0/model.onnx"
+      ],
+      "upstream_checkpoint": {
+        "url": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth",
+        "sha256": "4fa0d38905f75ac06eb49a7951b426670021be3018265fd191d2125df9d682f1"
+      },
+      "conversion": {
+        "repository": "https://huggingface.co/skillsafe-ai/realesrgan-x4plus",
+        "recipe_sha256": "d9c7db59a4d24f1d6e3ec90a827c1b544e2c99ef0195773d3a5739d0c15bc109",
+        "onnx_opset": 17
+      },
+      "license": {
+        "spdx": "BSD-3-Clause",
+        "notice_url": "https://github.com/xinntao/Real-ESRGAN/blob/a4abfb2979a7bbff3f69f58f58ae324608821e27/LICENSE",
+        "copyright": "Copyright (c) 2021, Xintao Wang"
+      },
+      "tensor_contract": {
+        "input": {
+          "name": "input",
+          "type": "float32",
+          "shape": [1, 3, "height", "width"],
+          "layout": "NCHW",
+          "color_order": "RGB",
+          "range": [0.0, 1.0]
+        },
+        "output": {
+          "name": "output",
+          "type": "float32",
+          "shape": [1, 3, "height_x4", "width_x4"],
+          "layout": "NCHW",
+          "color_order": "RGB",
+          "range": [0.0, 1.0]
+        }
+      },
+      "verification": {
+        "sha256_source": "Pinned Hugging Face model card and vetted SkillSafe registry listing",
+        "runtime_sha256_check": true,
+        "runtime_tensor_contract_check": true,
+        "runtime_smoke_inference": true,
+        "device_matrix_tested": false
+      }
+    }
+  ],
+  "inactive_candidates": [],
+  "maintenance": {
+    "when_updating": [
+      "Download the candidate from its immutable revision or approved mirror.",
+      "Compute SHA-256 from the exact downloaded bytes on a trusted workstation.",
+      "Compare the digest with the model host's pinned artifact metadata and independently reviewed source.",
+      "Record the exact byte count, source revision, licence notice, tensor names/shapes/types and inference validation results.",
+      "Update this manifest and ModelCatalog.kt in the same reviewed change.",
+      "Run unit tests, minified release build, and on-device smoke tests before activating the model."
+    ],
+    "never": [
+      "Do not use a floating main/latest URL as the only source.",
+      "Do not copy a checksum from an unrelated model or infer a checksum from a filename.",
+      "Do not activate an artifact with a missing, placeholder or unverified SHA-256.",
+      "Do not claim device performance or compatibility without physical-device tests."
+    ]
+  }
+}

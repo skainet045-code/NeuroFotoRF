@@ -24,6 +24,8 @@ jobs:
           gradle-version: '8.10.2'
       - name: Build debug APK
         run: gradle assembleDebug
+      - name: Build minified release APK and AAB
+        run: gradle assembleRelease bundleRelease
       - name: Run unit tests
         run: gradle testDebugUnitTest
       - name: Run lint

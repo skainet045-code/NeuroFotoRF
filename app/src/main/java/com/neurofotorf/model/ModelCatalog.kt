@@ -94,11 +94,11 @@ object ModelCatalog {
         revision = "107475e49b7d46412cc966481efccc3500955801",
         downloadUrls = listOf(DOWNLOAD_URL, MIRROR_URL),
         sha256 = SHA256,
-        maxBytes = 256L * 1024L * 1024L,
+        maxBytes = 80L * 1024L * 1024L,
         task = ModelTask.SUPER_RESOLUTION,
         licenseSpdx = "BSD-3-Clause",
-        licenseUrl = "https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE",
-        provenanceUrl = "https://huggingface.co/skillsafe-ai/realesrgan-x4plus",
+        licenseUrl = "https://github.com/xinntao/Real-ESRGAN/blob/a4abfb2979a7bbff3f69f58f58ae324608821e27/LICENSE",
+        provenanceUrl = "https://huggingface.co/skillsafe-ai/realesrgan-x4plus/tree/107475e49b7d46412cc966481efccc3500955801",
         inputTensors = listOf(
             ModelTensorSpec(
                 name = INPUT_NAME,

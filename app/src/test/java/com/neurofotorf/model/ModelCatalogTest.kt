@@ -18,6 +18,9 @@ class ModelCatalogTest {
         assertTrue(model.downloadUrls.all { it.startsWith("https://") })
         assertTrue(model.downloadUrls.any { it.startsWith("https://models.skillsafe.ai/") })
         assertEquals("BSD-3-Clause", model.licenseSpdx)
+        assertEquals(80L * 1024L * 1024L, model.maxBytes)
+        assertEquals("https://github.com/xinntao/Real-ESRGAN/blob/a4abfb2979a7bbff3f69f58f58ae324608821e27/LICENSE", model.licenseUrl)
+        assertTrue(model.provenanceUrl.endsWith(model.revision))
     }
 
     @Test
