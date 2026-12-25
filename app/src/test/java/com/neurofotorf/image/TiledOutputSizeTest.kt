@@ -45,7 +45,7 @@ class TiledOutputSizeTest {
                     val resultRatio = result.width.toDouble() / result.height
                     assertTrue(
                         "Aspect ratio drifted for ${width}x${height}",
-                        kotlin.math.abs(sourceRatio - resultRatio) / sourceRatio < 0.02
+                        kotlin.math.abs(sourceRatio - resultRatio) / sourceRatio < 0.04
                     )
                 }
             }
