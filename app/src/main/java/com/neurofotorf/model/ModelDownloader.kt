@@ -35,8 +35,10 @@ class ModelDownloader(
         val directory = File(context.filesDir, "models").apply { mkdirs() }
         val target = File(directory, fileName)
         val temporary = File(directory, "$fileName.download")
+        val backup = File(directory, "$fileName.previous")
         val coroutineContext = currentCoroutineContext()
         var connection: HttpURLConnection? = null
+        var previousModelMoved = false
 
         try {
             connection = openHttpsConnection(URL(url))
@@ -65,15 +67,32 @@ class ModelDownloader(
                 }
             }
 
+            require(copied > 0L) { "Downloaded model file is empty" }
             val actual = digest.digest().joinToString("") { "%02x".format(it) }
             require(actual.equals(expectedSha256, ignoreCase = true)) {
                 "Model checksum mismatch"
             }
-            if (target.exists()) check(target.delete()) { "Could not replace the previous model file" }
+
+            // Keep the installed model recoverable until the verified download
+            // has been moved into place successfully.
+            if (backup.exists()) check(backup.delete()) {
+                "Could not remove a stale model backup"
+            }
+            if (target.exists()) {
+                check(target.renameTo(backup)) { "Could not preserve the previous model file" }
+                previousModelMoved = true
+            }
             check(temporary.renameTo(target)) { "Could not finalize model file" }
+            if (previousModelMoved) {
+                backup.delete()
+                previousModelMoved = false
+            }
             emit(1f)
         } catch (error: Throwable) {
             temporary.delete()
+            if (previousModelMoved && !target.exists()) {
+                backup.renameTo(target)
+            }
             throw error
         } finally {
             connection?.disconnect()
