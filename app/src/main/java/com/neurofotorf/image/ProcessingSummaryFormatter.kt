@@ -61,7 +61,7 @@ object ProcessingSummaryFormatter {
         val inference = dimension("inference") ?: return ""
         val output = dimension("output") ?: return ""
         val tiles = values["tiles"] ?: return ""
-        return " · нагрузка: фото $source, вход AI $inference, выход $output, тайлов $tiles"
+        return " · нагрузка: фото $source, вход обработки $inference, выход $output, тайлов $tiles"
     }
 
     private fun formatDuration(milliseconds: Long): String =
