@@ -31,6 +31,16 @@
             "provider": "SkillSafe immutable mirror",
             "url": "https://models.skillsafe.ai/realesrgan-x4plus@v0.2.5.0/model.onnx",
             "requiresConfiguration": false
+          },
+          {
+            "provider": "GitHub Releases",
+            "url": null,
+            "requiresConfiguration": true
+          },
+          {
+            "provider": "GitFlic Releases",
+            "url": null,
+            "requiresConfiguration": true
           }
         ]
       },
