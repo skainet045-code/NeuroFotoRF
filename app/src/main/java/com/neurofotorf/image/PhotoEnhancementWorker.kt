@@ -136,9 +136,11 @@ class PhotoEnhancementWorker(
                 workDataOf(KEY_ERROR to (error.localizedMessage ?: error.javaClass.simpleName))
             )
         } finally {
-            source?.recycle()
-            inference?.close()
-            if (!preserveInputForRetry) inputFile.delete()
+            // Cleanup must be best-effort and independent: a native ONNX close
+            // failure must not prevent releasing the source bitmap or input file.
+            runCatching { source?.recycle() }
+            runCatching { inference?.close() }
+            if (!preserveInputForRetry) runCatching { inputFile.delete() }
         }
     }
 
