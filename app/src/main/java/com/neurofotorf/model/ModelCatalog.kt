@@ -35,7 +35,9 @@ data class ModelDefinition(
 ) {
     init {
         require(id.matches(Regex("[a-z0-9][a-z0-9-]*"))) { "Invalid model id" }
-        require(fileName.matches(Regex("[A-Za-z0-9._-]+"))) { "Invalid model filename" }
+        require(fileName.matches(Regex("[A-Za-z0-9._-]+")) && fileName != "." && fileName != "..") {
+            "Invalid model filename"
+        }
         require(revision.isNotBlank()) { "Model revision must be pinned" }
         require(displayName.isNotBlank() && licenseSpdx.isNotBlank()) {
             "Model display name and license must be specified"
