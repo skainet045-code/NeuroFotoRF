@@ -75,7 +75,7 @@ class TiledOnnxProcessor(
     suspend fun processToBitmap(
         source: Bitmap,
         mode: EnhancementMode,
-        onProgress: suspend (completedTiles: Int, totalTiles: Int) -> Unit = { _, _ -> }
+        onProgress: suspend (completedTiles: Int, totalTiles: Int, lastTileMillis: Long, averageTileMillis: Long) -> Unit = { _, _, _, _ -> }
     ): Bitmap = withContext(Dispatchers.Default) {
         val dimensions = TiledOutputSize.calculate(
             source.width,
@@ -116,7 +116,7 @@ class TiledOnnxProcessor(
             (inferenceSource.width.toFloat() * modelScale)
         val targetScaleY = dimensions.height.toFloat() /
             (inferenceSource.height.toFloat() * modelScale)
-        onProgress(0, tiles.size)
+        onProgress(0, tiles.size, 0L, 0L)
 
         val output = Bitmap.createBitmap(
             dimensions.width,
@@ -126,9 +126,11 @@ class TiledOnnxProcessor(
         val canvas = Canvas(output)
         val paint = Paint(Paint.FILTER_BITMAP_FLAG)
 
+        var accumulatedTileMillis = 0L
         try {
             tiles.forEachIndexed { index, tile ->
                 currentCoroutineContext().ensureActive()
+                val tileStartedAt = android.os.SystemClock.elapsedRealtime()
                 val input = createPaddedTile(inferenceSource, tile, tileSize)
                 val enhanced = try {
                     inference?.run(input, mode) ?: KotlinFallback.enhance(input, mode)
@@ -173,7 +175,13 @@ class TiledOnnxProcessor(
                 } finally {
                     enhanced.recycle()
                 }
-                onProgress(index + 1, tiles.size)
+                val tileDuration = (android.os.SystemClock.elapsedRealtime() - tileStartedAt).coerceAtLeast(0L)
+                accumulatedTileMillis = if (Long.MAX_VALUE - accumulatedTileMillis < tileDuration) {
+                    Long.MAX_VALUE
+                } else {
+                    accumulatedTileMillis + tileDuration
+                }
+                onProgress(index + 1, tiles.size, tileDuration, accumulatedTileMillis / (index + 1L))
             }
             currentCoroutineContext().ensureActive()
             output

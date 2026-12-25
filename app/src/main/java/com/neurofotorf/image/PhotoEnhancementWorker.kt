@@ -204,7 +204,7 @@ class PhotoEnhancementWorker(
             var lastProgressPercent = -1
             var lastNotificationPercent = -5
             val processingStarted = SystemClock.elapsedRealtime()
-            val enhanced = processor.processToBitmap(processingSource, mode) { completedTiles, totalTiles ->
+            val enhanced = processor.processToBitmap(processingSource, mode) { completedTiles, totalTiles, lastTileMillis, averageTileMillis ->
                 val fraction = completedTiles.toFloat() / totalTiles.toFloat()
                 val overallFraction = if (usedInpainting) 0.12f + fraction * 0.88f else fraction
                 val percent = (overallFraction * 100f).toInt().coerceIn(0, 100)
@@ -216,6 +216,8 @@ class PhotoEnhancementWorker(
                         KEY_STARTED_AT to processingStartedAt,
                         KEY_TILES_COMPLETED to completedTiles,
                         KEY_TILES_TOTAL to totalTiles,
+                        KEY_TILE_LAST_MS to lastTileMillis,
+                        KEY_TILE_AVERAGE_MS to averageTileMillis,
                         KEY_INPUT_FILE to inputFile.absolutePath,
                         KEY_REQUESTED_AT to requestedAt
                     ))
@@ -363,6 +365,8 @@ class PhotoEnhancementWorker(
         const val KEY_STARTED_AT = "started_at"
         const val KEY_TILES_COMPLETED = "tiles_completed"
         const val KEY_TILES_TOTAL = "tiles_total"
+        const val KEY_TILE_LAST_MS = "tile_last_ms"
+        const val KEY_TILE_AVERAGE_MS = "tile_average_ms"
         const val KEY_OUTPUT_FILE = "output_file"
         const val KEY_USED_AI = "used_ai"
         const val KEY_MASK_FILE = "mask_file"
