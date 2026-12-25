@@ -23,7 +23,8 @@ object LaMaInpainting {
         val height = source.height
         val bounds = findMaskBounds(mask)
             ?: throw IllegalArgumentException("Нарисуйте кистью область для восстановления")
-        val crop = InpaintingGeometry.contextCrop(bounds, width, height)
+        val contextScale = InpaintingGeometry.contextScaleFor(bounds, width, height)
+        val crop = InpaintingGeometry.contextCrop(bounds, width, height, contextScale)
         val sourceRect = Rect(crop.left, crop.top, crop.right, crop.bottom)
         val targetRect = RectF(0f, 0f, INPUT_SIZE.toFloat(), INPUT_SIZE.toFloat())
         val inputImage = Bitmap.createBitmap(INPUT_SIZE, INPUT_SIZE, Bitmap.Config.ARGB_8888)
