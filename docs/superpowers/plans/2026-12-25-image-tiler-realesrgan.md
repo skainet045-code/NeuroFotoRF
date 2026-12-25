@@ -86,6 +86,17 @@ Interfaces:
 
 ### Final verification
 
-- [ ] Run the full CI workflow and inspect every step and uploaded APK artifact.
-- [ ] Review the changed files against the Stage 2 spec.
-- [ ] Record that physical-device provider performance and RAM profiling remain unverified without an Android device.
+- [x] Run the full CI workflow and inspect every step and uploaded APK artifact.
+- [x] Review the changed files against the Stage 2 spec.
+- [x] Record that physical-device provider performance and RAM profiling remain unverified without an Android device.
+
+## Verification result
+
+- Final code verification commit: `e0cc0b957e8a2cd6159f7e168ccb3bc30e0bf0a7`.
+- GitHub Actions run: https://github.com/skainet045-code/NeuroFotoRF/actions/runs/51755920261
+- Debug APK build: passed.
+- Unit tests: passed (71 tests, 0 failures).
+- Android lint: passed.
+- Source ZIP and debug APK artifacts: uploaded.
+- Provider selection order and close-before-open behavior are covered by unit tests; actual NNAPI/XNNPACK availability and performance still require physical Android devices.
+- No Android device was connected, so no claim is made about real-device latency, thermal behavior, or peak RSS/native heap.
