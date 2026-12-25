@@ -40,6 +40,9 @@ class PhotoEnhancementWorker(
         val inputFile = File(inputPath)
         val inputDirectory = File(applicationContext.filesDir, "processing").canonicalFile
         val outputDirectory = File(applicationContext.filesDir, "results").apply { mkdirs() }
+        // Keep recent results available to WorkManager/UI, but prevent unbounded
+        // private-storage growth from old processed photos.
+        ResultFileRetention.prune(outputDirectory)
         val outputFile = File(outputDirectory, "$id.jpg")
 
         if (inputFile.canonicalFile.parentFile != inputDirectory || !inputFile.isFile) {
