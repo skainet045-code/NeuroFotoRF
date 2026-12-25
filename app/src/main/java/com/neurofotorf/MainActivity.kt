@@ -319,7 +319,8 @@ private fun NeuroFotoScreen() {
                         result = processed
                         performanceDetails = ProcessingSummaryFormatter.format(
                             info.outputData.getString(PhotoEnhancementWorker.KEY_PERFORMANCE_SUMMARY).orEmpty(),
-                            info.outputData.getString(PhotoEnhancementWorker.KEY_EXECUTION_PROVIDER)
+                            info.outputData.getString(PhotoEnhancementWorker.KEY_EXECUTION_PROVIDER),
+                            info.outputData.getString(PhotoEnhancementWorker.KEY_WORKLOAD_SUMMARY)
                         )
                         val usedAi = info.outputData.getBoolean(PhotoEnhancementWorker.KEY_USED_AI, false)
                         val usedInpainting = info.outputData.getBoolean(PhotoEnhancementWorker.KEY_USED_INPAINTING, false)
@@ -364,7 +365,8 @@ private fun NeuroFotoScreen() {
                     handledTerminalWorkId = info.id
                     performanceDetails = ProcessingSummaryFormatter.format(
                         info.outputData.getString(PhotoEnhancementWorker.KEY_PERFORMANCE_SUMMARY).orEmpty(),
-                        info.outputData.getString(PhotoEnhancementWorker.KEY_EXECUTION_PROVIDER)
+                        info.outputData.getString(PhotoEnhancementWorker.KEY_EXECUTION_PROVIDER),
+                        info.outputData.getString(PhotoEnhancementWorker.KEY_WORKLOAD_SUMMARY)
                     )
                     message = "Ошибка обработки: " +
                         (info.outputData.getString(PhotoEnhancementWorker.KEY_ERROR) ?: "неизвестная ошибка")
