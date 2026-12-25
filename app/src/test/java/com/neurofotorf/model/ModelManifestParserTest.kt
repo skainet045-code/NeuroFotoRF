@@ -80,8 +80,8 @@ class ModelManifestParserTest {
     @Test
     fun rejectsInvalidTensorShape() {
         val invalid = validModelRecord.replace(
-            "\"shape\":[1,3,-1,-1]",
-            "\"shape\":[1,3,0,-1]"
+            "\"shape\": [1,3,-1,-1]",
+            "\"shape\": [1,3,0,-1]"
         )
 
         assertThrows(IllegalArgumentException::class.java) {
