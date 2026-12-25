@@ -55,6 +55,7 @@ class PhotoEnhancementWorker(
         setProgress(workDataOf(KEY_PROGRESS to 0f, KEY_INPUT_FILE to inputFile.absolutePath))
         var source: Bitmap? = null
         var inference: OnnxTileInference? = null
+        var modelWarning: String? = null
         var preserveInputForRetry = false
         return try {
             val decoded = withContext(Dispatchers.IO) {
@@ -62,14 +63,25 @@ class PhotoEnhancementWorker(
             } ?: return Result.failure(workDataOf(KEY_ERROR to "Не удалось открыть фото"))
             source = decoded
 
-            val hasModel = ModelCatalog.file(applicationContext).isFile
-            // When the model is installed, every enhancement mode uses the
-            // neural x4 pass. Selected modes add a finishing filter afterwards.
-            if (hasModel) {
-                inference = withContext(Dispatchers.IO) {
-                    RealEsrganModel.open(applicationContext)
+            val modelFile = ModelCatalog.file(applicationContext)
+            // A stale or damaged model file must not disable the local filters.
+            // Try the neural model, but fall back cleanly if its checksum, ONNX
+            // session, or inference smoke test fails.
+            if (modelFile.isFile) {
+                val modelResult = withContext(Dispatchers.IO) {
+                    try {
+                        RealEsrganModel.open(applicationContext) to null
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        null to (error.localizedMessage ?: "AI-модель не прошла проверку")
+                    }
                 }
+                inference = modelResult.first
+                modelWarning = modelResult.second
             }
+            // When the model is valid, every enhancement mode uses the neural
+            // x4 pass. Selected modes add a finishing filter afterwards.
 
             val memoryClassMb = (applicationContext.getSystemService(Context.ACTIVITY_SERVICE)
                 as ActivityManager).memoryClass
@@ -145,6 +157,7 @@ class PhotoEnhancementWorker(
                     KEY_INPUT_FILE to sourceArchive.absolutePath,
                     KEY_OUTPUT_FILE to outputFile.absolutePath,
                     KEY_USED_AI to (inference != null),
+                    KEY_MODEL_WARNING to modelWarning.orEmpty(),
                     KEY_REQUESTED_AT to inputData.getLong(KEY_REQUESTED_AT, 0L)
                 )
             )
@@ -221,6 +234,7 @@ class PhotoEnhancementWorker(
         const val KEY_PROGRESS = "progress"
         const val KEY_OUTPUT_FILE = "output_file"
         const val KEY_USED_AI = "used_ai"
+        const val KEY_MODEL_WARNING = "model_warning"
         const val KEY_ERROR = "error"
         const val UNIQUE_WORK_NAME = "neurofoto-photo-enhancement"
         private const val CHANNEL_ID = "neurofoto_processing"
