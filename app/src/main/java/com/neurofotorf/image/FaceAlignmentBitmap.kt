@@ -49,6 +49,12 @@ object FaceAlignmentBitmap {
             ).sortedBy { it.x }
             val localLeft = FacePoint(eyes[0].x - cropRect.left, eyes[0].y - cropRect.top)
             val localRight = FacePoint(eyes[1].x - cropRect.left, eyes[1].y - cropRect.top)
+            require(
+                localLeft.x in 0f..crop.width.toFloat() &&
+                    localLeft.y in 0f..crop.height.toFloat() &&
+                    localRight.x in 0f..crop.width.toFloat() &&
+                    localRight.y in 0f..crop.height.toFloat()
+            ) { "Eye landmarks fall outside the context crop" }
             val transform = FaceAlignmentGeometry.fromEyeLandmarks(
                 localLeft,
                 localRight,
@@ -83,7 +89,9 @@ object FaceAlignmentBitmap {
             output?.recycle()
             throw error
         } finally {
-            crop.recycle()
+            // Android may return the original bitmap when the crop covers the
+            // entire source. Never recycle caller-owned input in that case.
+            if (crop !== source && !crop.isRecycled) crop.recycle()
         }
     }
 }
