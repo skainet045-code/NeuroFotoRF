@@ -11,6 +11,7 @@ class OrtSessionProviderFallbackTest {
     fun closesFailedSessionBeforeOpeningNextProvider() {
         val events = mutableListOf<String>()
         val xnnpack = FakeSession(OrtExecutionProvider.XNNPACK, events)
+        var selectedProvider: OrtExecutionProvider? = null
 
         val selected = OrtSessionProviderFallback.open(
             providers = listOf(
@@ -28,10 +29,12 @@ class OrtSessionProviderFallbackTest {
                 if (session.provider == OrtExecutionProvider.NNAPI) {
                     throw IllegalStateException("NNAPI smoke test failed")
                 }
-            }
+            },
+            onSelected = { selectedProvider = it }
         )
 
         assertSame(xnnpack, selected)
+        assertEquals(OrtExecutionProvider.XNNPACK, selectedProvider)
         assertEquals(
             listOf(
                 "open:NNAPI",
