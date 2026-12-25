@@ -28,6 +28,7 @@ import com.neurofotorf.image.EnhancementMode
 import com.neurofotorf.image.DamageCandidateDetector
 import com.neurofotorf.image.PhotoDecoder
 import com.neurofotorf.image.PhotoEnhancementWorker
+import com.neurofotorf.image.ProcessingSummaryFormatter
 import com.neurofotorf.model.LaMaModel
 import com.neurofotorf.model.ModelCatalog
 import com.neurofotorf.model.ModelDownloadWorker
@@ -75,6 +76,7 @@ private fun NeuroFotoScreen() {
         mutableStateOf("Скачайте AI-модель для нейросетевого увеличения разрешения.")
     }
     var message by remember { mutableStateOf("Фото остаётся на устройстве") }
+    var performanceDetails by remember { mutableStateOf("") }
     var mode by remember { mutableStateOf(EnhancementMode.PORTRAIT) }
     var brushStrokes by remember { mutableStateOf<List<BrushStroke>>(emptyList()) }
     var brushWidth by remember { mutableFloatStateOf(0.025f) }
@@ -315,6 +317,9 @@ private fun NeuroFotoScreen() {
                     }
                     if (processed != null) {
                         result = processed
+                        performanceDetails = ProcessingSummaryFormatter.format(
+                            info.outputData.getString(PhotoEnhancementWorker.KEY_PERFORMANCE_SUMMARY).orEmpty()
+                        )
                         val usedAi = info.outputData.getBoolean(PhotoEnhancementWorker.KEY_USED_AI, false)
                         val usedInpainting = info.outputData.getBoolean(PhotoEnhancementWorker.KEY_USED_INPAINTING, false)
                         val modelWarning = info.outputData.getString(PhotoEnhancementWorker.KEY_MODEL_WARNING)
@@ -347,6 +352,7 @@ private fun NeuroFotoScreen() {
                                 "Готово · локальная обработка · масштаб $scaleLabel$dimensionsLabel"
                         }
                     } else {
+                        performanceDetails = ""
                         message = "Обработка завершена, но результат не удалось открыть."
                     }
                 }
@@ -355,6 +361,7 @@ private fun NeuroFotoScreen() {
                 busy = false
                 if (handledTerminalWorkId != info.id) {
                     handledTerminalWorkId = info.id
+                    performanceDetails = ""
                     message = "Ошибка обработки: " +
                         (info.outputData.getString(PhotoEnhancementWorker.KEY_ERROR) ?: "неизвестная ошибка")
                 }
@@ -772,6 +779,7 @@ private fun NeuroFotoScreen() {
                         busy = true
                         progress = 0f
                         result = null
+                        performanceDetails = ""
                         message = "Готовим фоновую обработку…"
                         scope.launch {
                             var inputFile: File? = null
@@ -886,6 +894,13 @@ private fun NeuroFotoScreen() {
                 )
             }
             Text(message, color = Color(0xFF9AA3B2), style = MaterialTheme.typography.bodySmall)
+            if (performanceDetails.isNotBlank()) {
+                Text(
+                    performanceDetails,
+                    color = Color(0xFF697386),
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(
