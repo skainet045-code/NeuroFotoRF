@@ -76,6 +76,16 @@ LivePortrait особенно важно не представлять как о
 - Real-ESRGAN provider attempts are sequential: NNAPI on Android API 27+, XNNPACK, then CPU. Every candidate must pass metadata checks and a real 128×128 smoke inference. If an attempt fails, its session is closed before another is opened. This guarantees no overlapping OrtSession instances during fallback.
 - NNAPI/XNNPACK are best-effort execution providers; unsupported operators may be partitioned to CPU, and a successful smoke test is not a performance guarantee. Real-device benchmarking is still required before claiming a speedup.
 
+## LaMa: тайловая обработка больших масок (Stage 3 follow-up)
+
+Ручная маска ограничивает область обработки. Если её bounding box больше 512×512, область разбивается на тайлы 512×512 с перекрытием 64 px; последний тайл на каждой оси привязывается к границе области, чтобы не оставить необработанную полосу.
+
+Каждый тайл последовательно проходит через одну и ту же открытую LaMa `OrtSession`. Результат тайла записывается во временный файл в app cache. После инференса отдельный проход собирает результат по строкам: для перекрытий применяется взвешенное усреднение по расстоянию до внутренних краёв тайла, а исходная мягкая alpha-маска определяет, насколько менять каждый пиксель. Так не требуется держать все выходные тайлы или полноразмерные RGB-суммы в RAM.
+
+Временный файл удаляется в `finally`; перед началом проверяется доступное место в cache. Входные ONNX-тензоры и результаты закрываются через `use`, временные Bitmap каждого тайла освобождаются после подготовки тензоров. LaMa-сессия закрывается в Worker до открытия Real-ESRGAN.
+
+Это реализация алгоритма, а не подтверждение качества модели: LaMa остаётся `CANDIDATE` и заблокирована для загрузки. Точный ONNX export должен пройти проверку операторов Android ONNX Runtime, пиковой памяти, времени выполнения и визуального качества на реальных устройствах. CI без физического Android-тестирования не подтверждает эти свойства.
+
 ## Каталог моделей
 
 Состояние на 25 декабря 2026 года. Важное различие: модельная карточка с Apache/BSD для файлов не автоматически решает права на тренировочный датасет или сторонние включённые компоненты. Кандидаты ниже — исследовательский shortlist, а не статус коммерческого допуска. **В active ModelCatalog зарегистрирована только Real-ESRGAN x4plus.**
