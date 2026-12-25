@@ -14,6 +14,12 @@ import java.security.MessageDigest
 
 /** Opens and validates the pinned Real-ESRGAN model using sequential mobile EP fallback. */
 object RealEsrganModel {
+    fun isInstalled(context: Context): Boolean {
+        val file = ModelCatalog.file(context)
+        return file.isFile && file.length() > 0L &&
+            file.sha256().equals(ModelCatalog.SHA256, ignoreCase = true)
+    }
+
     fun open(context: Context): OnnxTileInference {
         val modelFile = ModelCatalog.file(context)
         check(modelFile.isFile && modelFile.length() > 0L) {
