@@ -16,6 +16,9 @@ class DamageCandidateDetectorTest {
 
         assertTrue(result.candidatePixels > 20)
         assertTrue(result.mask[31 * width + 40].toInt() != 0)
+        // The proposed repair region must cover the scratch width, not just its centerline.
+        assertTrue(result.mask[30 * width + 40].toInt() != 0)
+        assertTrue(result.mask[32 * width + 40].toInt() != 0)
         assertTrue(result.coverage < 0.15f)
     }
 
