@@ -7,9 +7,8 @@ import android.graphics.Matrix
 import android.graphics.Paint
 
 /**
- * Renders a face crop into canonical coordinates using a landmark-derived
- * similarity transform. This only rotates/scales/translates existing pixels;
- * it does not invent detail or perform neural face restoration.
+ * Extracts a context-preserving square crop around a detected face and aligns
+ * it to canonical coordinates. This is geometry only, not neural restoration.
  */
 object FaceAlignmentBitmap {
     fun align(
@@ -25,42 +24,66 @@ object FaceAlignmentBitmap {
                 face.bounds.right > face.bounds.left && face.bounds.bottom > face.bounds.top
         ) { "Face bounds are outside the source bitmap" }
 
-        // ML Kit names landmarks from the subject's perspective. Normalize them
-        // to image-left/image-right so the canonical transform never flips a
-        // frontal face by 180 degrees merely because of landmark naming.
-        val eyes = listOf(
-            requireNotNull(face.leftEye) { "Left eye landmark is missing" },
-            requireNotNull(face.rightEye) { "Right eye landmark is missing" }
-        ).sortedBy { it.x }
-        val transform = FaceAlignmentGeometry.fromEyeLandmarks(
-            eyes[0],
-            eyes[1],
-            outputSize
+        // Keep context around the face (hair, jaw, shoulders) rather than
+        // transforming the entire photograph into a mostly-black square.
+        val cropRect = FaceRestorationGeometry.contextCrop(
+            face.bounds,
+            source.width,
+            source.height,
+            contextScale = 2.2f
         )
-        val cos = kotlin.math.cos(transform.rotationRadians)
-        val sin = kotlin.math.sin(transform.rotationRadians)
-        val matrix = Matrix().apply {
-            setValues(
-                floatArrayOf(
-                    transform.scale * cos,
-                    -transform.scale * sin,
-                    transform.translateX,
-                    transform.scale * sin,
-                    transform.scale * cos,
-                    transform.translateY,
-                    0f, 0f, 1f
-                )
+        val crop = Bitmap.createBitmap(
+            source,
+            cropRect.left,
+            cropRect.top,
+            cropRect.width,
+            cropRect.height
+        )
+        var output: Bitmap? = null
+        try {
+            // ML Kit names landmarks from the subject's perspective. Normalize
+            // to image-left/image-right before calculating the similarity map.
+            val eyes = listOf(
+                requireNotNull(face.leftEye) { "Left eye landmark is missing" },
+                requireNotNull(face.rightEye) { "Right eye landmark is missing" }
+            ).sortedBy { it.x }
+            val localLeft = FacePoint(eyes[0].x - cropRect.left, eyes[0].y - cropRect.top)
+            val localRight = FacePoint(eyes[1].x - cropRect.left, eyes[1].y - cropRect.top)
+            val transform = FaceAlignmentGeometry.fromEyeLandmarks(
+                localLeft,
+                localRight,
+                outputSize
             )
-        }
-        return Bitmap.createBitmap(outputSize, outputSize, Bitmap.Config.ARGB_8888).also { output ->
-            Canvas(output).apply {
+            val cos = kotlin.math.cos(transform.rotationRadians)
+            val sin = kotlin.math.sin(transform.rotationRadians)
+            val matrix = Matrix().apply {
+                setValues(
+                    floatArrayOf(
+                        transform.scale * cos,
+                        -transform.scale * sin,
+                        transform.translateX,
+                        transform.scale * sin,
+                        transform.scale * cos,
+                        transform.translateY,
+                        0f, 0f, 1f
+                    )
+                )
+            }
+            output = Bitmap.createBitmap(outputSize, outputSize, Bitmap.Config.ARGB_8888)
+            Canvas(output!!).apply {
                 drawColor(Color.BLACK)
                 drawBitmap(
-                    source,
+                    crop,
                     matrix,
                     Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
                 )
             }
+            return output!!
+        } catch (error: Throwable) {
+            output?.recycle()
+            throw error
+        } finally {
+            crop.recycle()
         }
     }
 }
