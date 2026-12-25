@@ -44,6 +44,37 @@ class LabColorizationTest {
         assertTrue(kotlin.math.abs(green - blue) <= 1)
     }
 
+
+    @Test
+    fun neutralGrayModelInputPreservesSourceLightness() {
+        val source = intArrayOf(0xff804020.toInt(), 0xff204060.toInt())
+        val neutral = LabColorization.neutralGrayPixels(source, 2, 1)
+        for (pixel in neutral) {
+            assertEquals(pixel ushr 16 and 0xff, pixel ushr 8 and 0xff)
+            assertEquals(pixel ushr 8 and 0xff, pixel and 0xff)
+        }
+    }
+
+    @Test
+    fun rowCompositingPreservesExactNeutralSourceWhenChromaIsZero() {
+        val source = intArrayOf(0xff202020.toInt(), 0xff808080.toInt(), 0xffe0e0e0.toInt())
+        val result = LabColorization.colorizeRow(
+            source, 0, 3, 1,
+            FloatArray(4), FloatArray(4), 2, 2
+        )
+        assertEquals(source.toList(), result.toList())
+    }
+
+    @Test
+    fun rowCompositingInterpolatesChromaAcrossSourceWidth() {
+        val source = intArrayOf(0xff808080.toInt(), 0xff808080.toInt(), 0xff808080.toInt())
+        val result = LabColorization.colorizeRow(
+            source, 0, 3, 1,
+            floatArrayOf(80f, -80f), floatArrayOf(0f, 0f), 2, 1
+        )
+        assertNotEquals(result.first(), result.last())
+    }
+
     @Test
     fun invalidDimensionsAreRejected() {
         assertThrows(IllegalArgumentException::class.java) {
