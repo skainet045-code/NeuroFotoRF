@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -21,13 +22,15 @@ import kotlin.math.min
 data class BrushStroke(val points: List<Offset>, val widthFraction: Float)
 
 /** Fit-aligned editor; stroke points are normalized to the actual displayed photo, not its letterbox. */
+// Supports the optional automatic damage-candidate overlay as well as manual strokes.
 @Composable
 fun DamageBrushEditor(
     bitmap: Bitmap,
     strokes: List<BrushStroke>,
     brushWidthFraction: Float,
     onStrokesChange: (List<BrushStroke>) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    suggestionMask: Bitmap? = null
 ) {
     val currentStrokes = rememberUpdatedState(strokes)
     val currentOnStrokesChange = rememberUpdatedState(onStrokesChange)
@@ -76,6 +79,14 @@ fun DamageBrushEditor(
                 dstOffset = androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()),
                 dstSize = IntSize(width.toInt(), height.toInt())
             )
+            if (suggestionMask != null && !suggestionMask.isRecycled) {
+                drawImage(
+                    suggestionMask.asImageBitmap(),
+                    dstOffset = androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()),
+                    dstSize = IntSize(width.toInt(), height.toInt()),
+                    colorFilter = ColorFilter.tint(Color(0x99FF304F))
+                )
+            }
             strokes.forEach { stroke ->
                 if (stroke.points.isNotEmpty()) {
                     val path = Path().apply {
@@ -98,10 +109,25 @@ fun DamageBrushEditor(
 }
 
 /** Rasterizes normalized brush paths into an alpha mask matching the decoded photo. */
-fun createDamageMask(bitmapWidth: Int, bitmapHeight: Int, strokes: List<BrushStroke>): Bitmap {
+fun createDamageMask(
+    bitmapWidth: Int,
+    bitmapHeight: Int,
+    strokes: List<BrushStroke>,
+    suggestionMask: Bitmap? = null
+): Bitmap {
     require(bitmapWidth > 0 && bitmapHeight > 0)
+    require(suggestionMask == null || !suggestionMask.isRecycled)
     val mask = Bitmap.createBitmap(bitmapWidth, bitmapHeight, Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(mask)
+    if (suggestionMask != null) {
+        val suggestionPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+        canvas.drawBitmap(
+            suggestionMask,
+            null,
+            android.graphics.Rect(0, 0, bitmapWidth, bitmapHeight),
+            suggestionPaint
+        )
+    }
     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.WHITE
         style = android.graphics.Paint.Style.STROKE
