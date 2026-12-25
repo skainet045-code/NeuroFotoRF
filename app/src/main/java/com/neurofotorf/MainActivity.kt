@@ -114,7 +114,10 @@ private fun NeuroFotoScreen() {
                 it.state == androidx.work.WorkInfo.State.ENQUEUED ||
                 it.state == androidx.work.WorkInfo.State.BLOCKED
         } ?: workInfos.maxByOrNull {
-            it.outputData.getLong(PhotoEnhancementWorker.KEY_REQUESTED_AT, 0L)
+            maxOf(
+                it.outputData.getLong(PhotoEnhancementWorker.KEY_REQUESTED_AT, 0L),
+                it.progress.getLong(PhotoEnhancementWorker.KEY_REQUESTED_AT, 0L)
+            )
         } ?: return@LaunchedEffect
         when (info.state) {
             androidx.work.WorkInfo.State.ENQUEUED,
