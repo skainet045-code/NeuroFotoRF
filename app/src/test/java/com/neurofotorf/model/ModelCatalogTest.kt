@@ -11,6 +11,7 @@ class ModelCatalogTest {
 
         requireNotNull(model)
         assertEquals(ModelCatalog.FILE_NAME, model.fileName)
+        assertEquals("107475e49b7d46412cc966481efccc3500955801", model.revision)
         assertEquals(ModelCatalog.SHA256, model.sha256)
         assertEquals(64, model.sha256.length)
         assertTrue(model.downloadUrls.all { it.startsWith("https://") })
