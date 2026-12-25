@@ -48,6 +48,38 @@ class ModelDownloadManagerIntegrationTest {
     }
 
     @Test
+    fun failsOverToPinnedSecondaryMirrorAfterTemporaryPrimaryFailure() = runBlocking {
+        val directory = temporaryFolder.newFolder("mirror-failover")
+        val bytes = "same-model-bytes-from-secondary-mirror".toByteArray()
+        val model = model(bytes).copy(downloadUrls = listOf(MIRROR, SECONDARY_MIRROR))
+        val primary = FakeHttpsConnection(
+            url = URL(MIRROR),
+            status = 503,
+            body = byteArrayOf(),
+            headers = emptyMap()
+        )
+        val secondary = FakeHttpsConnection(
+            url = URL(SECONDARY_MIRROR),
+            status = HttpURLConnection.HTTP_OK,
+            body = bytes,
+            headers = mapOf("Content-Length" to bytes.size.toString())
+        )
+        val attemptedHosts = mutableListOf<String>()
+
+        ModelDownloadManager.forTesting(directory, connectionFactory = { url ->
+            attemptedHosts += url.host
+            when (url.host) {
+                URL(MIRROR).host -> primary
+                URL(SECONDARY_MIRROR).host -> secondary
+                else -> error("Unexpected mirror host: ${url.host}")
+            }
+        }).download(model).toList()
+
+        assertEquals(listOf(URL(MIRROR).host, URL(SECONDARY_MIRROR).host), attemptedHosts)
+        assertArrayEquals(bytes, File(directory, model.fileName).readBytes())
+    }
+
+    @Test
     fun resumesOnlyFromMatchingContentRangeAndSameValidator() = runBlocking {
         val directory = temporaryFolder.newFolder("resume")
         val bytes = "0123456789".toByteArray()
@@ -247,5 +279,6 @@ class ModelDownloadManagerIntegrationTest {
 
     private companion object {
         const val MIRROR = "https://models.example.test/test-model.onnx"
+        const val SECONDARY_MIRROR = "https://mirror.example.test/test-model.onnx"
     }
 }
