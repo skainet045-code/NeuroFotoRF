@@ -50,7 +50,7 @@
 ### 2. Real-ESRGAN general x4v3 — кандидат для бюджетного профиля
 
 - Роль: общее увеличение x4 на основе SRVGGNetCompact.
-- ONNX FP32 около 4,64 MB; FP16 веса около 2,33 MB. У модельной карточки есть pinned SHA для обеих версий.
+- FP32 ONNX: 4 866 420 bytes (~4,64 MB), SHA-256 `7b10e80021ec3e0ff35017ae5022791879d93a799b2e201e1010a37510202266`; FP16-веса ONNX: SHA-256 `8dedfc4b8916f2426111561351bbd3c35d674214a3f5bc28190084cd15133a67` (около 2,33 MB). Это конкретный экспорт из карточки MomoApps; альтернативный экспорт SkillSafe имеет другой SHA и отдельное provenance.
 - Input `input`: float32 `[1, 3, H, W]`, RGB, NCHW, 0..1.
 - Output `output`: float32 `[1, 3, 4H, 4W]`, RGB, NCHW, clamp 0..1.
 - BSD-3-Clause; weights основаны на официальном Real-ESRGAN release x4v3.
@@ -71,7 +71,7 @@
 
 ### 4. DDColor-Tiny INT8 — кандидат для колоризации
 
-- Файл `ddcolor-paper-tiny-int8.onnx`: 56 619 279 bytes (~56,6 MB), weight-only per-channel INT8; I/O и вычисления остаются FP32.
+- Файл `ddcolor-paper-tiny-int8.onnx`: 56 619 279 bytes (~56,6 MB), SHA-256 `29f3a5f5f794959faebaf034a142c34712833623f9ce672f6ef8f0a8ae8e5f5a`; weight-only per-channel INT8, I/O и compute остаются FP32.
 - Input `input`: float32 `[1, 3, 512, 512]`, RGB, 0..1. Перед подачей: resize до 512×512, grayscale как CIE Lab L, a=b=0, затем L-признак реплицировать в RGB.
 - Output `output`: float32 `[1, 2, 512, 512]`, два канала Lab a/b, примерно −128..127; resize a/b к оригиналу и соединить с исходной полноразмерной L перед обратным Lab→RGB.
 - Карточка заявляет Apache-2.0 для кода/весов, но training data — ImageNet с ограничениями non-commercial research/education. Правовой перенос ограничений датасета на веса не определён; не активировать для коммерческой публикации, пока не будет юридического заключения или коммерчески очищенного источника весов.
@@ -79,7 +79,7 @@
 
 ### 5. GFPGAN v1.4 INT8 — кандидат для лиц
 
-- Файл `gfpgan-v1.4-int8.onnx`: 85 567 123 bytes (~85,6 MB), weight-only INT8, FP32 I/O.
+- Файл `gfpgan-v1.4-int8.onnx`: 85 567 123 bytes (~85,6 MB), SHA-256 `9771b4b4eb9568d4458bbee4ebb59ef9380827a6f91a5814603b08bf356db91b`; weight-only INT8, FP32 I/O.
 - Input `input`: float32 `[1, 3, 512, 512]`, RGB, диапазон −1..1, один предварительно выровненный face crop.
 - Output `output`: float32 `[1, 3, 512, 512]`, RGB, диапазон −1..1.
 - Перед запуском требуется face detection + landmarks/alignment; model не ищет лица и не вклеивает восстановленный crop в кадр.
@@ -97,7 +97,7 @@
 - CPU — гарантированный fallback без регистрации EP.
 - Android NNAPI доступен через `OrtSession.SessionOptions.addNnapi()`.
 - XNNPACK Java API в используемой версии доступен через `addXnnpack(Map<String, String>)`; бинарная поставка должна включать соответствующий provider. Наличие Java-метода не гарантирует поддержку конкретного оператора или чипсета.
-- Для каждой модели provider проверяется открытием сессии и inference smoke test на том же Android устройстве. Порядок попыток задаётся один: NNAPI → XNNPACK → CPU (при необходимости конкретный профиль может изменить этот порядок после измерений).
+- Для каждой модели задаётся собственный allow-list EP на основании операторов графа и mobile-конверсионной проверки. Затем каждый разрешённый provider проверяется открытием сессии и inference smoke test на том же Android устройстве. Если проверка ускорителя не проходит, сессия полностью закрывается перед открытием следующего варианта. CPU остаётся универсальным fallback. Модельная карточка DDColor отдельно рекомендует CPU EP для mobile; для DDColor не следует без измерений навязывать NNAPI/XNNPACK.
 - При ошибке создания/первого inference сессия и SessionOptions закрываются полностью до следующей попытки. Сессии не держатся одновременно.
 - Один этап pipeline владеет одной OrtSession. До открытия следующей модели закрываются текущая сессия, RunOptions, input/output tensors/results и временные Bitmaps. Cleanup выполняется в `finally`.
 - Загрузчик моделей не создаёт OrtSession и не выделяет Bitmap/тензоры для инференса.
