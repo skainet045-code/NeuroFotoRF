@@ -574,6 +574,8 @@ private fun NeuroFotoScreen() {
                                                 suggestionMask = mask
                                                 detectionMessage = "Найдено кандидатов: ${detection.candidatePixels}. Красная область — только подсказка; проверьте и при необходимости дополните кистью."
                                             }
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
                                         } catch (error: Exception) {
                                             detectionMessage = "Не удалось проанализировать фото: ${error.localizedMessage}"
                                         } finally {
