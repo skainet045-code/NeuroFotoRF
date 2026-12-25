@@ -75,34 +75,39 @@ object LaMaInpainting {
             // Keep memory bounded: composite one source row at a time instead of
             // allocating crop-sized copies and three full-frame IntArrays.
             val output = source.copy(Bitmap.Config.ARGB_8888, true)
-            val sourceRow = IntArray(crop.width)
-            val maskRow = IntArray(crop.width)
-            val outputRow = IntArray(crop.width)
-            for (row in 0 until crop.height) {
-                val y = crop.top + row
-                source.getPixels(sourceRow, 0, crop.width, crop.left, y, crop.width, 1)
-                mask.getPixels(maskRow, 0, crop.width, crop.left, y, crop.width, 1)
-                for (x in 0 until crop.width) {
-                    val alpha = Color.alpha(maskRow[x]) / 255f
-                    if (alpha <= 0f) {
-                        outputRow[x] = sourceRow[x]
-                        continue
+            try {
+                val sourceRow = IntArray(crop.width)
+                val maskRow = IntArray(crop.width)
+                val outputRow = IntArray(crop.width)
+                for (row in 0 until crop.height) {
+                    val y = crop.top + row
+                    source.getPixels(sourceRow, 0, crop.width, crop.left, y, crop.width, 1)
+                    mask.getPixels(maskRow, 0, crop.width, crop.left, y, crop.width, 1)
+                    for (x in 0 until crop.width) {
+                        val alpha = Color.alpha(maskRow[x]) / 255f
+                        if (alpha <= 0f) {
+                            outputRow[x] = sourceRow[x]
+                            continue
+                        }
+                        val modelX = ((x + 0.5f) * INPUT_SIZE / crop.width - 0.5f)
+                            .coerceIn(0f, (INPUT_SIZE - 1).toFloat())
+                        val modelYf = ((row + 0.5f) * INPUT_SIZE / crop.height - 0.5f)
+                            .coerceIn(0f, (INPUT_SIZE - 1).toFloat())
+                        val fill = sampleBilinear(generatedPixels, modelX, modelYf)
+                        val original = sourceRow[x]
+                        outputRow[x] = Color.rgb(
+                            mix(Color.red(original), Color.red(fill), alpha),
+                            mix(Color.green(original), Color.green(fill), alpha),
+                            mix(Color.blue(original), Color.blue(fill), alpha)
+                        )
                     }
-                    val modelX = ((x + 0.5f) * INPUT_SIZE / crop.width - 0.5f)
-                        .coerceIn(0f, (INPUT_SIZE - 1).toFloat())
-                    val modelYf = ((row + 0.5f) * INPUT_SIZE / crop.height - 0.5f)
-                        .coerceIn(0f, (INPUT_SIZE - 1).toFloat())
-                    val fill = sampleBilinear(generatedPixels, modelX, modelYf)
-                    val original = sourceRow[x]
-                    outputRow[x] = Color.rgb(
-                        mix(Color.red(original), Color.red(fill), alpha),
-                        mix(Color.green(original), Color.green(fill), alpha),
-                        mix(Color.blue(original), Color.blue(fill), alpha)
-                    )
+                    output.setPixels(outputRow, 0, crop.width, crop.left, y, crop.width, 1)
                 }
-                output.setPixels(outputRow, 0, crop.width, crop.left, y, crop.width, 1)
+                output
+            } catch (error: Throwable) {
+                output.recycle()
+                throw error
             }
-            return output
         } finally {
             inputImage.recycle()
             inputMask.recycle()
