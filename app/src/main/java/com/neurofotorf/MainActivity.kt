@@ -95,19 +95,7 @@ private fun NeuroFotoScreen() {
 
     LaunchedEffect(context) {
         val installedModelIsUsable = withContext(Dispatchers.IO) {
-            val modelFile = ModelCatalog.file(context)
-            if (!modelFile.isFile || modelFile.length() == 0L) {
-                false
-            } else {
-                try {
-                    RealEsrganModel.open(context).close()
-                    true
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    false
-                }
-            }
+            RealEsrganModel.isInstalled(context)
         }
         modelAvailable = installedModelIsUsable
         modelChecking = false
@@ -234,18 +222,13 @@ private fun NeuroFotoScreen() {
                     modelChecking = true
                     modelMessage = "Проверяем ONNX-модель и тестовый запуск…"
                     try {
-                        withContext(Dispatchers.IO) {
-                            val verified = RealEsrganModel.open(context)
-                            try {
-                                // Opening performs the metadata validation and a small
-                                // inference smoke test. Do not keep a session in the UI.
-                            } finally {
-                                verified.close()
-                            }
+                        val integrityVerified = withContext(Dispatchers.IO) {
+                            RealEsrganModel.isInstalled(context)
                         }
+                        check(integrityVerified) { "SHA-256 Real-ESRGAN не совпадает" }
                         modelAvailable = true
                         modelProgress = 1f
-                        modelMessage = "Real-ESRGAN x4 загружена, SHA-256 и ONNX smoke test проверены."
+                        modelMessage = "Real-ESRGAN x4 загружена, SHA-256 проверен. ONNX runtime проверяется внутри фоновой задачи."
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
