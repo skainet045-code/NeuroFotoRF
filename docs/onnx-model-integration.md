@@ -30,6 +30,14 @@
 
 Загрузка не стартует автоматически при запуске приложения: пользователь сам выбирает, когда загружать модель и расходовать сетевой трафик. После первого запуска WorkManager сам управляет завершением, повторами и докачкой.
 
+## Runtime Real-ESRGAN на Android
+
+- Tiled inference uses ImageTiler: row-major tiles, edge replication padding, and incoming left/top feathering. Worker memory policy selects 128/192/256px tile inputs with 8px overlap; the general ImageTiler default is 256px with 16px overlap.
+- Input pixels are converted to a direct planar RGB NCHW FloatBuffer (float32, [0,1]); model output is read from a flat ORT FloatBuffer and converted to ARGB_8888. No nested per-row Java tensor arrays are materialized.
+- One padded tile is inferred at a time. Input OnnxTensor and OrtSession.Result are closed with use; tile bitmaps are recycled by the processor. The selected OrtSession remains open only for the single photo job and is closed by PhotoEnhancementWorker finally.
+- Real-ESRGAN provider attempts are sequential: NNAPI on Android API 27+, XNNPACK, then CPU. Every candidate must pass metadata checks and a real 128×128 smoke inference. If an attempt fails, its session is closed before another is opened. This guarantees no overlapping OrtSession instances during fallback.
+- NNAPI/XNNPACK are best-effort execution providers; unsupported operators may be partitioned to CPU, and a successful smoke test is not a performance guarantee. Real-device benchmarking is still required before claiming a speedup.
+
 ## Каталог моделей
 
 Состояние на 25 декабря 2026 года. Важное различие: модельная карточка с Apache/BSD для файлов не автоматически решает права на тренировочный датасет или сторонние включённые компоненты. Кандидаты ниже — исследовательский shortlist, а не статус коммерческого допуска. **В active ModelCatalog зарегистрирована только Real-ESRGAN x4plus.**
