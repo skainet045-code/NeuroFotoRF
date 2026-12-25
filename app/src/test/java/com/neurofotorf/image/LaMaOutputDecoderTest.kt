@@ -8,11 +8,12 @@ import org.junit.Test
 
 class LaMaOutputDecoderTest {
     @Test fun decodesPlanarRgbAndPreservesInputBufferPosition() {
-        val values = FloatBuffer.wrap(floatArrayOf(255f, 0f, 0f, 128f, 0f, 255f))
+        // NCHW: R=[255, 0], G=[0, 128], B=[128, 255]
+        val values = FloatBuffer.wrap(floatArrayOf(255f, 0f, 0f, 128f, 128f, 255f))
         values.position(0)
         val pixels = LaMaOutputDecoder.decodeRgbNchw(values, longArrayOf(1, 3, 1, 2), 2, 1)
         assertEquals(Color.rgb(255, 0, 128), pixels[0])
-        assertEquals(Color.rgb(0, 0, 255), pixels[1])
+        assertEquals(Color.rgb(0, 128, 255), pixels[1])
         assertEquals(0, values.position())
     }
 
