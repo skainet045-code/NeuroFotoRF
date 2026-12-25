@@ -136,9 +136,9 @@ class PhotoEnhancementWorker(
             } else {
                 modelWarning = "Модель Real-ESRGAN не установлена. Скачайте её перед AI-улучшением."
             }
-            if (inference != null) {
-                profiler.record("model_startup", SystemClock.elapsedRealtime() - modelStarted)
-            }
+            // Record startup even when opening the model fails: this is often the
+            // most useful clue when an AI job exits before tile processing.
+            profiler.record("model_startup", SystemClock.elapsedRealtime() - modelStarted)
 
             // Do not silently substitute a very slow CPU filter for an AI task.
             // A clear failure is preferable to leaving a photo processing for an hour.
@@ -147,6 +147,7 @@ class PhotoEnhancementWorker(
                     workDataOf(
                         KEY_ERROR to (modelWarning ?: "Модель AI-улучшения недоступна"),
                         KEY_MODEL_WARNING to (modelWarning ?: ""),
+                        KEY_PERFORMANCE_SUMMARY to profiler.summary(),
                         KEY_REQUESTED_AT to requestedAt
                     )
                 )
@@ -274,6 +275,7 @@ class PhotoEnhancementWorker(
             Result.failure(
                 workDataOf(
                     KEY_ERROR to (error.localizedMessage ?: error.javaClass.simpleName),
+                    KEY_PERFORMANCE_SUMMARY to profiler.summary(),
                     KEY_REQUESTED_AT to requestedAt
                 )
             )

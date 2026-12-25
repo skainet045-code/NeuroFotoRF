@@ -361,7 +361,9 @@ private fun NeuroFotoScreen() {
                 busy = false
                 if (handledTerminalWorkId != info.id) {
                     handledTerminalWorkId = info.id
-                    performanceDetails = ""
+                    performanceDetails = ProcessingSummaryFormatter.format(
+                        info.outputData.getString(PhotoEnhancementWorker.KEY_PERFORMANCE_SUMMARY).orEmpty()
+                    )
                     message = "Ошибка обработки: " +
                         (info.outputData.getString(PhotoEnhancementWorker.KEY_ERROR) ?: "неизвестная ошибка")
                 }
