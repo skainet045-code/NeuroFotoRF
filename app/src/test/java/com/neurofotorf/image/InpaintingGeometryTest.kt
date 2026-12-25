@@ -2,6 +2,7 @@ package com.neurofotorf.image
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InpaintingGeometryTest {
@@ -35,6 +36,44 @@ class InpaintingGeometryTest {
         assertEquals(3000, crop.width)
         assertEquals(3000, crop.height)
         assertEquals(IntRect(500, 0, 3500, 3000), crop)
+    }
+
+    @Test fun overlappingTilesCoverLargeRegionAndOverlapAtBoundaries() {
+        val region = IntRect(100, 200, 1300, 900)
+        val tiles = InpaintingGeometry.overlappingTiles(region, 1600, 1000, 512, 64)
+        assertEquals(3, tiles.distinctBy { it.left }.size)
+        assertEquals(2, tiles.distinctBy { it.top }.size)
+        assertEquals(6, tiles.size)
+        assertEquals(100, tiles.minOf { it.left })
+        assertEquals(1300, tiles.maxOf { it.right })
+        assertEquals(200, tiles.minOf { it.top })
+        assertEquals(900, tiles.maxOf { it.bottom })
+        for (tile in tiles) {
+            assertEquals(512, tile.width)
+            assertEquals(512, tile.height)
+        }
+        // Verify every source pixel in the requested region is covered, not
+        // merely that the outermost tile edges match the region bounds.
+        for (y in region.top until region.bottom) {
+            for (x in region.left until region.right) {
+                assertTrue(
+                    "Uncovered source pixel ($x, $y)",
+                    tiles.any { x >= it.left && x < it.right && y >= it.top && y < it.bottom }
+                )
+            }
+        }
+    }
+
+    @Test fun smallRegionUsesOneTileAndShortImageDimensionIsRespected() {
+        assertEquals(
+            listOf(IntRect(0, 0, 300, 240)),
+            InpaintingGeometry.overlappingTiles(IntRect(0, 0, 300, 240), 300, 240)
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsOverlapEqualToTileSize() {
+        InpaintingGeometry.overlappingTiles(IntRect(0, 0, 800, 800), 800, 800, 512, 512)
     }
 
     @Test(expected = IllegalArgumentException::class)
