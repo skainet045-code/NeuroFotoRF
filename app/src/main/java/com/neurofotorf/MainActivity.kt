@@ -550,7 +550,7 @@ private fun NeuroFotoScreen() {
                     }
 
                     Button(
-                        enabled = !busy && !modelBusy && !loadingPhoto,
+                        enabled = !busy && !modelBusy && !loadingPhoto && !detectingDamage,
                         onClick = {
                             message = "Выберите фотографию в галерее…"
                             picker.launch(
@@ -765,7 +765,7 @@ private fun NeuroFotoScreen() {
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Button(
-                    enabled = original != null && !busy && !modelBusy && !lamaBusy && !modelChecking && ((brushStrokes.isEmpty() && suggestionMask == null) || lamaAvailable),
+                    enabled = original != null && !busy && !modelBusy && !lamaBusy && !modelChecking && !detectingDamage && ((brushStrokes.isEmpty() && suggestionMask == null) || lamaAvailable),
                     onClick = {
                         val source = original ?: return@Button
                         val selectedMode = mode
