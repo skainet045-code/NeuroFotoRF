@@ -28,6 +28,7 @@ import com.neurofotorf.image.EnhancementMode
 import com.neurofotorf.image.PhotoDecoder
 import com.neurofotorf.image.PhotoEnhancementWorker
 import com.neurofotorf.model.LaMaModel
+import com.neurofotorf.model.DdColorModel
 import com.neurofotorf.model.ModelCatalog
 import com.neurofotorf.model.ModelDownloadWorker
 import com.neurofotorf.model.RealEsrganModel
@@ -81,6 +82,12 @@ private fun NeuroFotoScreen() {
     var lamaBusy by remember { mutableStateOf(false) }
     var lamaProgress by remember { mutableFloatStateOf(-1f) }
     var lamaMessage by remember { mutableStateOf("LaMa восстанавливает выделенные кистью участки. Модель загружается отдельно.") }
+    var ddColorAvailable by remember { mutableStateOf(false) }
+    var ddColorChecking by remember { mutableStateOf(true) }
+    var ddColorBusy by remember { mutableStateOf(false) }
+    var ddColorProgress by remember { mutableFloatStateOf(-1f) }
+    var ddColorMessage by remember { mutableStateOf("DDColor добавляет предполагаемые цвета чёрно-белым фотографиям.") }
+    var colorizePhoto by remember { mutableStateOf(false) }
 
     // Bitmaps are native allocations. Release replaced images only after Compose
     // has disposed the UI that was displaying them.
@@ -107,6 +114,16 @@ private fun NeuroFotoScreen() {
     }
 
     LaunchedEffect(context) {
+        ddColorAvailable = withContext(Dispatchers.IO) { DdColorModel.isInstalled(context) }
+        ddColorChecking = false
+        ddColorMessage = if (ddColorAvailable) {
+            "DDColor-Tiny установлена и прошла проверку SHA-256."
+        } else {
+            "Скачайте модель отдельно (~135 МБ), чтобы включить нейросетевую колоризацию."
+        }
+    }
+
+    LaunchedEffect(context) {
         lamaAvailable = withContext(Dispatchers.IO) {
             LaMaModel.isInstalled(context)
         }
@@ -114,6 +131,74 @@ private fun NeuroFotoScreen() {
             "LaMa загружена и проверена по размеру. SHA-256 будет повторно проверен перед запуском."
         } else {
             "Скачайте LaMa (208 МБ) для восстановления царапин и разрывов."
+        }
+    }
+
+    val ddColorWorkName = remember {
+        ModelDownloadWorker.uniqueWorkName(ModelCatalog.DDCOLOR_TINY.id)
+    }
+    val ddColorDownloadInfos by WorkManager.getInstance(context)
+        .getWorkInfosForUniqueWorkLiveData(ddColorWorkName)
+        .observeAsState(emptyList())
+    var handledDdColorDownloadWorkId by remember { mutableStateOf<UUID?>(null) }
+
+    LaunchedEffect(ddColorDownloadInfos) {
+        val info = ddColorDownloadInfos.firstOrNull {
+            it.state == androidx.work.WorkInfo.State.RUNNING ||
+                it.state == androidx.work.WorkInfo.State.ENQUEUED ||
+                it.state == androidx.work.WorkInfo.State.BLOCKED
+        } ?: ddColorDownloadInfos.maxByOrNull {
+            maxOf(
+                it.outputData.getLong(ModelDownloadWorker.KEY_REQUESTED_AT, 0L),
+                it.progress.getLong(ModelDownloadWorker.KEY_REQUESTED_AT, 0L)
+            )
+        } ?: return@LaunchedEffect
+        when (info.state) {
+            androidx.work.WorkInfo.State.ENQUEUED,
+            androidx.work.WorkInfo.State.BLOCKED,
+            androidx.work.WorkInfo.State.RUNNING -> {
+                ddColorBusy = true
+                ddColorProgress = info.progress.getFloat(ModelDownloadWorker.KEY_PROGRESS, -1f)
+                val downloaded = info.progress.getLong(ModelDownloadWorker.KEY_DOWNLOADED_BYTES, 0L)
+                val total = info.progress.getLong(ModelDownloadWorker.KEY_TOTAL_BYTES, -1L)
+                ddColorMessage = if (total > 0L) {
+                    "Загружено %.1f из %.1f МБ".format(downloaded / 1048576f, total / 1048576f)
+                } else {
+                    "Загрузка DDColor-Tiny выполняется в фоне…"
+                }
+            }
+            androidx.work.WorkInfo.State.SUCCEEDED -> {
+                ddColorBusy = false
+                if (handledDdColorDownloadWorkId != info.id) {
+                    handledDdColorDownloadWorkId = info.id
+                    ddColorChecking = true
+                    ddColorAvailable = withContext(Dispatchers.IO) { DdColorModel.isInstalled(context) }
+                    ddColorProgress = if (ddColorAvailable) 1f else -1f
+                    ddColorMessage = if (ddColorAvailable) {
+                        "DDColor-Tiny загружена. SHA-256 проверен; инференс запускается при обработке фото."
+                    } else {
+                        "Модель не прошла проверку SHA-256. Повторите загрузку."
+                    }
+                    ddColorChecking = false
+                }
+            }
+            androidx.work.WorkInfo.State.FAILED -> {
+                ddColorBusy = false
+                if (handledDdColorDownloadWorkId != info.id) {
+                    handledDdColorDownloadWorkId = info.id
+                    ddColorAvailable = false
+                    ddColorMessage = "Ошибка загрузки DDColor: " +
+                        (info.outputData.getString(ModelDownloadWorker.KEY_ERROR) ?: "неизвестная ошибка")
+                }
+            }
+            androidx.work.WorkInfo.State.CANCELLED -> {
+                ddColorBusy = false
+                if (handledDdColorDownloadWorkId != info.id) {
+                    handledDdColorDownloadWorkId = info.id
+                    ddColorMessage = "Загрузка DDColor отменена."
+                }
+            }
+            else -> Unit
         }
     }
 
@@ -309,6 +394,7 @@ private fun NeuroFotoScreen() {
                         result = processed
                         val usedAi = info.outputData.getBoolean(PhotoEnhancementWorker.KEY_USED_AI, false)
                         val usedInpainting = info.outputData.getBoolean(PhotoEnhancementWorker.KEY_USED_INPAINTING, false)
+                        val usedColorization = info.outputData.getBoolean(PhotoEnhancementWorker.KEY_USED_COLORIZATION, false)
                         val modelWarning = info.outputData.getString(PhotoEnhancementWorker.KEY_MODEL_WARNING)
                         if (!modelWarning.isNullOrBlank()) {
                             // The model may have become unreadable after startup validation.
@@ -317,6 +403,10 @@ private fun NeuroFotoScreen() {
                             modelMessage = "AI-модель повреждена или несовместима. Скачайте её заново."
                         }
                         message = when {
+                            usedInpainting && usedColorization && usedAi -> "Готово · LaMa + DDColor · Real-ESRGAN x4"
+                            usedInpainting && usedColorization -> "Готово · LaMa восстановила дефекты · DDColor добавила цвет"
+                            usedColorization && usedAi -> "Готово · DDColor добавила цвет · Real-ESRGAN x4"
+                            usedColorization -> "Готово · фотография колоризирована DDColor"
                             usedInpainting && usedAi -> "Готово · LaMa восстановила выделенные участки · Real-ESRGAN x4"
                             usedInpainting -> "Готово · LaMa восстановила выделенные участки"
                             usedAi -> "Готово · Real-ESRGAN x4 · обработка завершена в фоне"
@@ -646,6 +736,73 @@ private fun NeuroFotoScreen() {
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("DDColor-Tiny · AI-колоризация", color = Color.White,
+                        style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Модель около 135 МБ. Работает локально после загрузки. Цвета являются правдоподобной реконструкцией, а не достоверной исторической записью.",
+                        color = Color(0xFF9AA3B2), style = MaterialTheme.typography.bodySmall
+                    )
+                    Button(
+                        enabled = !busy && !ddColorChecking && (ddColorBusy || !ddColorAvailable),
+                        onClick = {
+                            if (ddColorBusy) {
+                                WorkManager.getInstance(context).cancelUniqueWork(ddColorWorkName)
+                                ddColorMessage = "Отменяем загрузку DDColor…"
+                            } else {
+                                ddColorBusy = true
+                                ddColorProgress = -1f
+                                ddColorMessage = "Ставим загрузку DDColor в очередь…"
+                                WorkManager.getInstance(context).enqueueUniqueWork(
+                                    ddColorWorkName,
+                                    ExistingWorkPolicy.KEEP,
+                                    ModelDownloadWorker.createRequest(ModelCatalog.DDCOLOR_TINY.id)
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(when {
+                            ddColorChecking -> "Проверяем DDColor…"
+                            ddColorBusy -> "Отменить загрузку DDColor"
+                            ddColorAvailable -> "DDColor загружена"
+                            else -> "Скачать DDColor-Tiny · ~135 МБ"
+                        })
+                    }
+                    if (ddColorBusy) {
+                        if (ddColorProgress in 0.001f..1f) {
+                            LinearProgressIndicator(progress = { ddColorProgress }, modifier = Modifier.fillMaxWidth())
+                        } else {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                    Text(ddColorMessage, color = if (ddColorAvailable) Color(0xFFB7E2C2)
+                        else Color(0xFF9AA3B2), style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Колоризировать фото", color = Color.White)
+                            Text("Сохраняем исходную яркость и восстанавливаем только цветовые каналы.",
+                                color = Color(0xFF9AA3B2), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(
+                            checked = colorizePhoto,
+                            onCheckedChange = { enabled ->
+                                colorizePhoto = enabled
+                                result = null
+                                message = if (enabled) "Будет применена нейросетевая колоризация DDColor."
+                                else "Колоризация отключена."
+                            },
+                            enabled = original != null && ddColorAvailable && !ddColorBusy && !busy
+                        )
+                    }
+                }
+            }
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = cardColor),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("LaMa · восстановление повреждений", color = Color.White,
                         style = MaterialTheme.typography.titleMedium)
                     Text(
@@ -693,7 +850,7 @@ private fun NeuroFotoScreen() {
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Button(
-                    enabled = original != null && !busy && !modelBusy && !lamaBusy && !modelChecking && (brushStrokes.isEmpty() || lamaAvailable),
+                    enabled = original != null && !busy && !modelBusy && !lamaBusy && !ddColorBusy && !modelChecking && !ddColorChecking && (!colorizePhoto || ddColorAvailable) && (brushStrokes.isEmpty() || lamaAvailable),
                     onClick = {
                         val source = original ?: return@Button
                         val selectedMode = mode
@@ -742,6 +899,7 @@ private fun NeuroFotoScreen() {
                                             PhotoEnhancementWorker.KEY_INPUT_FILE to inputFile.absolutePath,
                                             PhotoEnhancementWorker.KEY_MASK_FILE to (maskFile?.absolutePath ?: ""),
                                             PhotoEnhancementWorker.KEY_MODE to selectedMode.name,
+                                            PhotoEnhancementWorker.KEY_COLORIZE to colorizePhoto,
                                             PhotoEnhancementWorker.KEY_REQUESTED_AT to System.currentTimeMillis()
                                         )
                                     )

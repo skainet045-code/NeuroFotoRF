@@ -1,5 +1,7 @@
 # Stage 4 — colorization foundation
 
+> Historical stage note: DDColor was deliberately deferred at Stage 4. It was subsequently integrated as an optional downloaded model in [Stage 6](stage-6-ddcolor.md); this document describes the foundation-only state at the end of Stage 4.
+
 This stage adds a model-independent CIE Lab color pipeline foundation. It does
 not activate DDColor or claim AI colorization until a model artifact has a
 reviewed redistribution/commercial-use position and a verified ONNX tensor

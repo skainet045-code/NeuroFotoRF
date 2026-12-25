@@ -45,6 +45,26 @@ class LabColorizationTest {
     }
 
     @Test
+    fun neutralGrayInputPreservesNeutralChannels() {
+        val source = intArrayOf(0xff000000.toInt(), 0xff404040.toInt(), 0xff808080.toInt(), 0xffffffff.toInt())
+        val neutral = LabColorization.neutralGrayPixels(source, 2, 2)
+        for (pixel in neutral) {
+            assertEquals(pixel ushr 16 and 0xff, pixel ushr 8 and 0xff)
+            assertEquals(pixel ushr 8 and 0xff, pixel and 0xff)
+        }
+    }
+
+    @Test
+    fun resizedChromaUsesSourceLuminanceAndAddsColor() {
+        val row = intArrayOf(0xff808080.toInt(), 0xffc0c0c0.toInt())
+        val a = floatArrayOf(0f, 80f, 0f, 80f)
+        val b = floatArrayOf(0f, 0f, 0f, 0f)
+        val result = LabColorization.colorizeRow(row, 0, 2, 1, a, b, 2, 2)
+        assertEquals(2, result.size)
+        assertNotEquals(row[1], result[1])
+    }
+
+    @Test
     fun invalidDimensionsAreRejected() {
         assertThrows(IllegalArgumentException::class.java) {
             LabColorization.extractLuminance(intArrayOf(0), 2, 1)
