@@ -15,7 +15,8 @@ class OnnxTileInference(
     private val session: OrtSession,
     private val inputName: String,
     private val outputName: String,
-    override val scaleFactor: Int = 1
+    override val scaleFactor: Int = 1,
+    val executionProviderName: String = "unknown"
 ) : TileInference {
     init {
         require(scaleFactor > 0) { "Model scale factor must be positive" }
