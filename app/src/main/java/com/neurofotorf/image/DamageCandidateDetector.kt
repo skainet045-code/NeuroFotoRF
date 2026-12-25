@@ -37,8 +37,9 @@ object DamageCandidateDetector {
     }
 
     internal fun detectPixels(pixels: IntArray, width: Int, height: Int): Detection {
-        require(width >= 5 && height >= 5)
+        require(width > 0 && height > 0)
         require(pixels.size == Math.multiplyExact(width, height))
+        if (width < 5 || height < 5) return Detection(width, height, ByteArray(pixels.size))
         val gray = IntArray(pixels.size) { index ->
             val color = pixels[index]
             (77 * ((color shr 16) and 0xff) +
