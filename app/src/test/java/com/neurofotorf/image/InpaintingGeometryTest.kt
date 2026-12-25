@@ -37,6 +37,34 @@ class InpaintingGeometryTest {
         assertEquals(IntRect(500, 0, 3500, 3000), crop)
     }
 
+    @Test fun overlappingTilesCoverLargeRegionAndOverlapAtBoundaries() {
+        val region = IntRect(100, 200, 1300, 900)
+        val tiles = InpaintingGeometry.overlappingTiles(region, 1600, 1000, 512, 64)
+        assertEquals(3, tiles.distinctBy { it.left }.size)
+        assertEquals(2, tiles.distinctBy { it.top }.size)
+        assertEquals(6, tiles.size)
+        assertEquals(100, tiles.minOf { it.left })
+        assertEquals(788, tiles.maxOf { it.right })
+        assertEquals(200, tiles.minOf { it.top })
+        assertEquals(900, tiles.maxOf { it.bottom })
+        for (tile in tiles) {
+            assertEquals(512, tile.width)
+            assertEquals(512, tile.height)
+        }
+    }
+
+    @Test fun smallRegionUsesOneTileAndShortImageDimensionIsRespected() {
+        assertEquals(
+            listOf(IntRect(0, 0, 300, 240)),
+            InpaintingGeometry.overlappingTiles(IntRect(0, 0, 300, 240), 300, 240)
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsOverlapEqualToTileSize() {
+        InpaintingGeometry.overlappingTiles(IntRect(0, 0, 800, 800), 800, 800, 512, 512)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsMaskWithWrongPixelCount() {
         InpaintingGeometry.maskBounds(ByteArray(3), 2, 2)
