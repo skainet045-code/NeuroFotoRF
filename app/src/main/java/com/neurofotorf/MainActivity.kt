@@ -461,7 +461,9 @@ private fun NeuroFotoScreen() {
                         original = decoded
                         result = null
                         brushStrokes = emptyList()
-                        message = "Фото загружено — кистью выделите царапины или разрывы либо сразу улучшите фото"
+                        suggestionMask = null
+                        detectionMessage = "Автопоиск предлагает возможные царапины; результат нужно проверить вручную."
+                        message = "Фото загружено — найдите возможные повреждения автоматически или выделите их кистью"
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
