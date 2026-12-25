@@ -4,7 +4,11 @@ import android.content.Context
 import java.io.File
 
 enum class ModelTask {
-    SUPER_RESOLUTION
+    SUPER_RESOLUTION,
+    INPAINTING,
+    COLORIZATION,
+    FACE_RESTORATION,
+    FACE_ANIMATION
 }
 
 data class ModelTensorSpec(
