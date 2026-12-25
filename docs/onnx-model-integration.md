@@ -142,3 +142,39 @@ com.neurofotorf
 - Полный SHA-256 совпадает до установки; старый файл сохраняется при ошибке.
 - Unit tests покрывают парсер Content-Range и стратегию append/restart/reject.
 - CI выполняет debug build, unit tests и lint. Физические Android-устройства требуются отдельно для подтверждения NNAPI/XNNPACK, provider fallback, времени и памяти.
+
+
+## LaMa inpainting (Stage 3)
+
+The downloadable inpainting artifact is pinned to `gumka/lama-onnx` revision
+`d979e5c755d09d8b146fc977c78ec3ea9cdc72ed`, SHA-256
+`1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6`,
+expected size 208,044,816 bytes. It is an unchanged copy of the Apache-2.0
+Carve/LaMa-ONNX `lama_fp32.onnx` graph from source revision `c3c0c9e46893`.
+The app downloads it only after an explicit user action and verifies both
+the exact size and SHA-256 before installation/use.
+
+Tensor contract:
+
+| Tensor | Shape | Values |
+|---|---|---|
+| `image` input | FLOAT32 `[1,3,512,512]` | RGB NCHW, `[0,1]` |
+| `mask` input | FLOAT32 `[1,1,512,512]` | 1 = fill, 0 = preserve |
+| `output` | FLOAT32 `[1,3,512,512]` | RGB NCHW, `[0,255]` |
+
+The Compose brush is mapped to the decoded image's actual Fit rectangle. A
+context crop around the mask is rendered to 512×512. The generated crop is
+composited only through the painted mask; untouched pixels are retained from
+the source. LaMa uses the CPU execution provider for the Fourier-heavy graph.
+Its session is closed before the Real-ESRGAN session is opened.
+
+The model is about 208 MB on disk and may require substantial additional RAM
+for ONNX Runtime allocations. Availability, speed and thermal behavior are
+device-dependent and have not been validated on physical Android hardware.
+The model is not bundled in the APK and processing remains offline after download.
+
+Attribution: LaMa, “Resolution-robust Large Mask Inpainting with Fourier
+Convolutions,” Suvorov et al., WACV 2022; original project
+https://github.com/advimman/lama. ONNX export by Carve, Apache-2.0.
+The model card states that training used Places2 (CC-BY 4.0); attribution
+and dataset terms should be retained when redistributing model weights.

@@ -42,7 +42,24 @@ class ModelCatalogTest {
     }
 
     @Test
-    fun onlyRuntimeVerifiedModelIsInActiveCatalog() {
-        assertEquals(listOf(ModelCatalog.REAL_ESRGAN_X4PLUS), ModelCatalog.models)
+    fun catalogContainsOnlyReviewedModelDefinitions() {
+        assertEquals(listOf(ModelCatalog.REAL_ESRGAN_X4PLUS, ModelCatalog.LAMA_INPAINTING), ModelCatalog.models)
+    }
+
+    @Test
+    fun lamaHasPinnedApacheArtifactAndFixedTensorContract() {
+        val model = ModelCatalog.LAMA_INPAINTING
+        assertEquals("lama-inpainting", model.id)
+        assertEquals("d979e5c755d09d8b146fc977c78ec3ea9cdc72ed", model.revision)
+        assertEquals("1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6", model.sha256)
+        assertEquals(208_044_816L, model.expectedSizeBytes)
+        assertEquals(ModelTask.INPAINTING, model.task)
+        assertEquals("Apache-2.0", model.licenseSpdx)
+        assertEquals(listOf("image", "mask"), model.inputTensors.map { it.name })
+        assertEquals(listOf(1L, 3L, 512L, 512L), model.inputTensors[0].shape)
+        assertEquals(listOf(1L, 1L, 512L, 512L), model.inputTensors[1].shape)
+        assertEquals(listOf(1L, 3L, 512L, 512L), model.outputTensors.single().shape)
+        assertEquals(0f, model.outputTensors.single().minimumValue)
+        assertEquals(255f, model.outputTensors.single().maximumValue)
     }
 }
