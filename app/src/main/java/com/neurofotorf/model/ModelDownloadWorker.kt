@@ -35,8 +35,9 @@ class ModelDownloadWorker(
     override suspend fun doWork(): Result {
         val modelId = inputData.getString(KEY_MODEL_ID)
             ?: return Result.failure(workDataOf(KEY_ERROR to "Не указан идентификатор модели"))
+        val requestedAt = inputData.getLong(KEY_REQUESTED_AT, System.currentTimeMillis())
         val model = ModelCatalog.find(modelId)
-            ?: return Result.failure(workDataOf(KEY_ERROR to "Неизвестная модель: $modelId"))
+            ?: return Result.failure(workDataOf(KEY_ERROR to "Неизвестная модель: $modelId", KEY_REQUESTED_AT to requestedAt))
 
         return try {
             setForeground(createForegroundInfo(0))
@@ -49,7 +50,8 @@ class ModelDownloadWorker(
                     KEY_MODEL_ID to model.id,
                     KEY_DOWNLOADED_BYTES to progress.downloadedBytes,
                     KEY_TOTAL_BYTES to (progress.totalBytes ?: -1L),
-                    KEY_PROGRESS to (fraction ?: -1f)
+                    KEY_PROGRESS to (fraction ?: -1f),
+                    KEY_REQUESTED_AT to requestedAt
                 )
                 if (percent == null || percent != lastPercent) {
                     setProgress(data)
@@ -62,7 +64,7 @@ class ModelDownloadWorker(
                     lastNotificationPercent = percent
                 }
             }
-            Result.success(workDataOf(KEY_MODEL_ID to model.id))
+            Result.success(workDataOf(KEY_MODEL_ID to model.id, KEY_REQUESTED_AT to requestedAt))
         } catch (cancelled: CancellationException) {
             // The transport manager fsyncs and preserves its mirror-specific
             // partial file before the cancellation reaches WorkManager.
@@ -72,13 +74,14 @@ class ModelDownloadWorker(
             if (runAttemptCount < MAX_RETRIES) {
                 Result.retry()
             } else {
-                Result.failure(workDataOf(KEY_MODEL_ID to model.id, KEY_ERROR to message))
+                Result.failure(workDataOf(KEY_MODEL_ID to model.id, KEY_ERROR to message, KEY_REQUESTED_AT to requestedAt))
             }
         } catch (error: Exception) {
             Result.failure(
                 workDataOf(
                     KEY_MODEL_ID to model.id,
-                    KEY_ERROR to (error.localizedMessage ?: error.javaClass.simpleName)
+                    KEY_ERROR to (error.localizedMessage ?: error.javaClass.simpleName),
+                    KEY_REQUESTED_AT to requestedAt
                 )
             )
         }
@@ -128,6 +131,7 @@ class ModelDownloadWorker(
         const val KEY_TOTAL_BYTES = "total_bytes"
         const val KEY_PROGRESS = "progress"
         const val KEY_ERROR = "error"
+        const val KEY_REQUESTED_AT = "requested_at"
 
         private const val MAX_RETRIES = 4
         private const val CHANNEL_ID = "neurofoto_model_download"
@@ -138,7 +142,7 @@ class ModelDownloadWorker(
 
         fun createRequest(modelId: String): OneTimeWorkRequest =
             OneTimeWorkRequestBuilder<ModelDownloadWorker>()
-                .setInputData(workDataOf(KEY_MODEL_ID to modelId))
+                .setInputData(workDataOf(KEY_MODEL_ID to modelId, KEY_REQUESTED_AT to System.currentTimeMillis()))
                 .setConstraints(
                     Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)
