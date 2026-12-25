@@ -23,6 +23,32 @@ class TiledOnnxProcessorTest {
         assertTrue(size.scale < 1f)
     }
 
+
+    @Test fun onePixelBudgetStillProducesValidDimensions() {
+        val size = TiledOutputSize.calculate(
+            4096, 3072, modelScale = 4, maxOutputPixels = 1
+        )
+        assertEquals(1, size.width)
+        assertEquals(1, size.height)
+        assertTrue(size.scale > 0f)
+    }
+
+    @Test fun extremeAspectRatioNeverExceedsOutputBudget() {
+        val size = TiledOutputSize.calculate(
+            12000, 300, modelScale = 4, maxOutputPixels = 2_000_000
+        )
+        assertTrue(size.width > 0 && size.height > 0)
+        assertTrue(size.width.toLong() * size.height.toLong() <= 2_000_000L)
+    }
+
+    @Test fun outputDimensionsStayWithinIntegerBounds() {
+        val size = TiledOutputSize.calculate(
+            Int.MAX_VALUE, 1, modelScale = 4, maxOutputPixels = 24_000_000
+        )
+        assertTrue(size.width > 0 && size.height > 0)
+        assertTrue(size.width.toLong() * size.height.toLong() <= 24_000_000L)
+    }
+
     @Test fun tilesCoverImageWithinBounds() {
         val w=513; val h=389; val tiles=TileGeometry.create(w,h)
         assertEquals(0,tiles.minOf{it.left}); assertEquals(0,tiles.minOf{it.top})
