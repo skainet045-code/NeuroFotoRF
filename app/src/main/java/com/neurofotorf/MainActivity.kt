@@ -508,8 +508,16 @@ private fun NeuroFotoScreen() {
                     enabled = result != null,
                     onClick = {
                         result?.let {
-                            PhotoStore.save(context, it)
-                            message = "Сохранено в Pictures/NeuroFoto"
+                            try {
+                                val saved = PhotoStore.save(context, it)
+                                message = if (saved != null) {
+                                    "Сохранено в Pictures/NeuroFoto"
+                                } else {
+                                    "Не удалось сохранить фотографию"
+                                }
+                            } catch (error: Exception) {
+                                message = "Ошибка сохранения: ${error.localizedMessage ?: "неизвестная ошибка"}"
+                            }
                         }
                     },
                     modifier = Modifier.weight(1f)
@@ -520,18 +528,22 @@ private fun NeuroFotoScreen() {
                     enabled = result != null,
                     onClick = {
                         result?.let {
-                            val file = PhotoStore.shareFile(context, it)
-                            val uri = FileProvider.getUriForFile(
-                                context,
-                                "com.neurofotorf.fileprovider",
-                                file
-                            )
-                            val send = Intent(Intent.ACTION_SEND).apply {
-                                type = "image/jpeg"
-                                putExtra(Intent.EXTRA_STREAM, uri)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            try {
+                                val file = PhotoStore.shareFile(context, it)
+                                val uri = FileProvider.getUriForFile(
+                                    context,
+                                    "com.neurofotorf.fileprovider",
+                                    file
+                                )
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "image/jpeg"
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                context.startActivity(Intent.createChooser(send, "Поделиться фото"))
+                            } catch (error: Exception) {
+                                message = "Не удалось подготовить фото: ${error.localizedMessage ?: "ошибка"}"
                             }
-                            context.startActivity(Intent.createChooser(send, "Поделиться фото"))
                         }
                     },
                     modifier = Modifier.weight(1f)
