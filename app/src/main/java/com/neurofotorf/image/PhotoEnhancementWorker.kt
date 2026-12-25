@@ -196,6 +196,7 @@ class PhotoEnhancementWorker(
     companion object {
         const val KEY_INPUT_FILE = "input_file"
         const val KEY_MODE = "enhancement_mode"
+        const val KEY_REQUESTED_AT = "requested_at"
         const val KEY_PROGRESS = "progress"
         const val KEY_OUTPUT_FILE = "output_file"
         const val KEY_USED_AI = "used_ai"
