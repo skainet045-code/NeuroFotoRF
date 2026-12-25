@@ -460,7 +460,7 @@ private fun NeuroFotoScreen() {
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Button(
-                    enabled = original != null && !busy && !modelBusy,
+                    enabled = original != null && !busy && !modelBusy && !modelChecking,
                     onClick = {
                         val source = original ?: return@Button
                         val selectedMode = mode
