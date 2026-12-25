@@ -28,6 +28,20 @@ class PixelEnhancerTest {
     }
 
     @Test
+    fun sharpeningPreservesOriginalAlphaChannel() {
+        val input = intArrayOf(
+            0x10000000, 0x20000000, 0x30000000,
+            0x40808080, 0x80787878.toInt(), 0xA0000000.toInt(),
+            0xB0000000.toInt(), 0xC0000000.toInt(), 0xD0000000.toInt()
+        )
+        val result = PixelEnhancer.process(input, 3, 3, PixelEnhancementMode.STRONG_SHARP)
+
+        input.indices.forEach { index ->
+            assertEquals(input[index] ushr 24, result[index] ushr 24)
+        }
+    }
+
+    @Test
     fun denoiseModeReducesAnIsolatedBrightNoisePixel() {
         val input = IntArray(9) { 0xFF000000.toInt() }
         input[4] = 0xFFFFFFFF.toInt()
