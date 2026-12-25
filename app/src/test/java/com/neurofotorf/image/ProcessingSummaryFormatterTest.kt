@@ -20,7 +20,7 @@ class ProcessingSummaryFormatterTest {
         val workload = "source_width=4000;source_height=3000;inference_width=1460;inference_height=1095;output_width=5840;output_height=4380;tiles=35"
         val result = ProcessingSummaryFormatter.format("decode=10", workloadSummary = workload)
         assertTrue(result.contains("фото 4000×3000"))
-        assertTrue(result.contains("вход AI 1460×1095"))
+        assertTrue(result.contains("вход обработки 1460×1095"))
         assertTrue(result.contains("выход 5840×4380"))
         assertTrue(result.contains("тайлов 35"))
     }
