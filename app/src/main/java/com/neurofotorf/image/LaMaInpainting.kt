@@ -82,17 +82,17 @@ object LaMaInpainting {
                 val y = crop.top + row
                 source.getPixels(sourceRow, 0, crop.width, crop.left, y, crop.width, 1)
                 mask.getPixels(maskRow, 0, crop.width, crop.left, y, crop.width, 1)
-                val modelY = (((row + 0.5f) * INPUT_SIZE) / crop.height)
-                    .toInt().coerceIn(0, INPUT_SIZE - 1)
                 for (x in 0 until crop.width) {
                     val alpha = Color.alpha(maskRow[x]) / 255f
                     if (alpha <= 0f) {
                         outputRow[x] = sourceRow[x]
                         continue
                     }
-                    val modelX = (((x + 0.5f) * INPUT_SIZE) / crop.width)
-                        .toInt().coerceIn(0, INPUT_SIZE - 1)
-                    val fill = generatedPixels[modelY * INPUT_SIZE + modelX]
+                    val modelX = ((x + 0.5f) * INPUT_SIZE / crop.width - 0.5f)
+                        .coerceIn(0f, (INPUT_SIZE - 1).toFloat())
+                    val modelYf = ((row + 0.5f) * INPUT_SIZE / crop.height - 0.5f)
+                        .coerceIn(0f, (INPUT_SIZE - 1).toFloat())
+                    val fill = sampleBilinear(generatedPixels, modelX, modelYf)
                     val original = sourceRow[x]
                     outputRow[x] = Color.rgb(
                         mix(Color.red(original), Color.red(fill), alpha),
@@ -127,6 +127,25 @@ object LaMaInpainting {
             }
         }
         return if (maxX < 0) null else IntRect(minX, minY, maxX + 1, maxY + 1)
+    }
+
+    private fun sampleBilinear(pixels: IntArray, x: Float, y: Float): Int {
+        val x0 = x.toInt()
+        val y0 = y.toInt()
+        val x1 = minOf(x0 + 1, INPUT_SIZE - 1)
+        val y1 = minOf(y0 + 1, INPUT_SIZE - 1)
+        val dx = x - x0
+        val dy = y - y0
+        fun channel(shift: Int): Int {
+            val topLeft = (pixels[y0 * INPUT_SIZE + x0] ushr shift) and 0xFF
+            val topRight = (pixels[y0 * INPUT_SIZE + x1] ushr shift) and 0xFF
+            val bottomLeft = (pixels[y1 * INPUT_SIZE + x0] ushr shift) and 0xFF
+            val bottomRight = (pixels[y1 * INPUT_SIZE + x1] ushr shift) and 0xFF
+            val top = topLeft * (1f - dx) + topRight * dx
+            val bottom = bottomLeft * (1f - dx) + bottomRight * dx
+            return (top * (1f - dy) + bottom * dy).roundToInt().coerceIn(0, 255)
+        }
+        return Color.rgb(channel(16), channel(8), channel(0))
     }
 
     private fun mix(original: Int, generated: Int, alpha: Float): Int =
