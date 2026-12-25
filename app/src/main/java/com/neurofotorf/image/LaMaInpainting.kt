@@ -82,7 +82,7 @@ object LaMaInpainting {
             // The worker can safely mutate its decoded working copy: the original
             // file is archived separately. This avoids another full-frame 4-byte/pixel allocation.
             val output = if (copySource) source.copy(Bitmap.Config.ARGB_8888, true) else source
-            try {
+            return try {
                 val sourceRow = IntArray(crop.width)
                 val maskRow = IntArray(crop.width)
                 val outputRow = IntArray(crop.width)
