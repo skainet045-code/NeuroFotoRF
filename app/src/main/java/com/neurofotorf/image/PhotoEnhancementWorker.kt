@@ -114,6 +114,7 @@ class PhotoEnhancementWorker(
 
             Result.success(
                 workDataOf(
+                    KEY_INPUT_FILE to inputFile.absolutePath,
                     KEY_OUTPUT_FILE to outputFile.absolutePath,
                     KEY_USED_AI to (inference != null)
                 )
