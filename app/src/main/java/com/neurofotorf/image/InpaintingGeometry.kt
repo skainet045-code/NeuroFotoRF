@@ -1,5 +1,7 @@
 package com.neurofotorf.image
 
+import kotlin.math.ceil
+
 data class IntRect(val left: Int, val top: Int, val right: Int, val bottom: Int) {
     val width: Int get() = right - left
     val height: Int get() = bottom - top
@@ -37,8 +39,13 @@ object InpaintingGeometry {
         require(imageWidth > 0 && imageHeight > 0)
         require(bounds.right <= imageWidth && bounds.bottom <= imageHeight)
         require(contextScale >= 1f && contextScale.isFinite())
-        val side = (maxOf(bounds.width, bounds.height) * contextScale)
-            .toInt().coerceAtLeast(maxOf(bounds.width, bounds.height))
+        val damageSide = maxOf(bounds.width, bounds.height)
+        val desiredSide = ceil(damageSide * contextScale).toInt()
+        // Keep the model crop square whenever the image can contain it. If the
+        // painted region itself exceeds the short image edge, include the whole
+        // damage region and accept a rectangular crop rather than clipping it.
+        val side = minOf(desiredSide, minOf(imageWidth, imageHeight))
+            .coerceAtLeast(damageSide)
         val cropWidth = minOf(side, imageWidth)
         val cropHeight = minOf(side, imageHeight)
         val centerX = (bounds.left + bounds.right) / 2
