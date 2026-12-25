@@ -119,6 +119,9 @@ class PhotoEnhancementWorker(
                 )
             )
         } catch (cancelled: CancellationException) {
+            // A cancellation during JPEG encoding can leave a partial output.
+            // It is never a valid result, so remove it before propagating cancel.
+            runCatching { outputFile.delete() }
             // Explicit user cancellation should release the input immediately.
             // A system stop may be retried, so retain the source only when the
             // persisted WorkInfo is not terminally CANCELLED. If the state cannot
