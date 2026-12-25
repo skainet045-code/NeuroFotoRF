@@ -9,7 +9,6 @@ import androidx.core.app.NotificationCompat
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
-import androidx.work.Data
 import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequest
@@ -42,6 +41,7 @@ class ModelDownloadWorker(
         return try {
             setForeground(createForegroundInfo(0))
             var lastPercent = -1
+            var lastProgressBytes = 0L
             var lastNotificationPercent = -5
             ModelDownloadManager(applicationContext).download(model).collect { progress ->
                 val fraction = progress.fraction
@@ -53,9 +53,13 @@ class ModelDownloadWorker(
                     KEY_PROGRESS to (fraction ?: -1f),
                     KEY_REQUESTED_AT to requestedAt
                 )
-                if (percent == null || percent != lastPercent) {
+                val progressChanged = percent != null && percent != lastPercent
+                val unknownTotalAdvanced = percent == null &&
+                    progress.downloadedBytes - lastProgressBytes >= PROGRESS_BYTE_INTERVAL
+                if (progressChanged || unknownTotalAdvanced) {
                     setProgress(data)
                     lastPercent = percent ?: -1
+                    lastProgressBytes = progress.downloadedBytes
                 }
                 if (percent != null &&
                     (percent == 100 || percent - lastNotificationPercent >= 5)
@@ -134,6 +138,7 @@ class ModelDownloadWorker(
         const val KEY_REQUESTED_AT = "requested_at"
 
         private const val MAX_RETRIES = 4
+        private const val PROGRESS_BYTE_INTERVAL = 1_048_576L
         private const val CHANNEL_ID = "neurofoto_model_download"
         private const val NOTIFICATION_ID = 4108
 
