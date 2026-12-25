@@ -20,6 +20,26 @@ import androidx.compose.ui.unit.IntSize
 import android.graphics.Bitmap
 import kotlin.math.min
 
+enum class RepairBrushPreset(
+    val minWidthFraction: Float,
+    val maxWidthFraction: Float,
+    val defaultWidthFraction: Float,
+    val description: String
+) {
+    SCRATCHES(
+        minWidthFraction = 0.006f,
+        maxWidthFraction = 0.06f,
+        defaultWidthFraction = 0.025f,
+        description = "Тонкая кисть для царапин, трещин и узких разрывов."
+    ),
+    MISSING_AREA(
+        minWidthFraction = 0.035f,
+        maxWidthFraction = 0.22f,
+        defaultWidthFraction = 0.12f,
+        description = "Широкая кисть для закрашивания отсутствующих частей снимка."
+    )
+}
+
 data class BrushStroke(val points: List<Offset>, val widthFraction: Float)
 
 /** Fit-aligned editor; stroke points are normalized to the actual displayed photo, not its letterbox. */
