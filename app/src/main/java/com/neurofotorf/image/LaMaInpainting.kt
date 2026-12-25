@@ -8,8 +8,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlin.math.roundToInt
 
 /** Runs one fixed-size LaMa crop and composites generated pixels only through the brush mask. */
@@ -43,25 +41,9 @@ object LaMaInpainting {
             inputImage.getPixels(imagePixels, 0, INPUT_SIZE, 0, 0, INPUT_SIZE, INPUT_SIZE)
             inputMask.getPixels(maskPixels, 0, INPUT_SIZE, 0, 0, INPUT_SIZE, INPUT_SIZE)
 
-            val imageBuffer = ByteBuffer.allocateDirect(INPUT_SIZE * INPUT_SIZE * 3 * 4)
-                .order(ByteOrder.nativeOrder()).asFloatBuffer()
-            val maskBuffer = ByteBuffer.allocateDirect(INPUT_SIZE * INPUT_SIZE * 4)
-                .order(ByteOrder.nativeOrder()).asFloatBuffer()
-            for (channel in 0..2) {
-                for (pixel in imagePixels) {
-                    val component = when (channel) {
-                        0 -> Color.red(pixel)
-                        1 -> Color.green(pixel)
-                        else -> Color.blue(pixel)
-                    }
-                    imageBuffer.put(component / 255f)
-                }
-            }
-            for (pixel in maskPixels) {
-                maskBuffer.put(if (Color.alpha(pixel) > 127) 1f else 0f)
-            }
-            imageBuffer.rewind()
-            maskBuffer.rewind()
+            val imageBuffer = LaMaTensorEncoder.imageNchw(imagePixels, INPUT_SIZE, INPUT_SIZE)
+            val maskAlpha = IntArray(maskPixels.size) { Color.alpha(maskPixels[it]) }
+            val maskBuffer = LaMaTensorEncoder.maskNchw(maskAlpha, INPUT_SIZE, INPUT_SIZE)
 
             val generatedPixels = OnnxTensor.createTensor(
                 OrtEnvironment.getEnvironment(), imageBuffer,
