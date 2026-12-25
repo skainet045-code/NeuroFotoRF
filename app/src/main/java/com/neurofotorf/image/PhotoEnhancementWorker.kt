@@ -83,8 +83,7 @@ class PhotoEnhancementWorker(
             // The final ARGB_8888 bitmap alone needs 4 bytes per pixel.
             // Scale its pixel budget with the app heap class so 4x inference
             // does not turn into a 96 MB output allocation on modest phones.
-            val maxOutputPixels = (memoryClassMb.toLong() * 25_000L)
-                .coerceIn(4_000_000L, 16_000_000L)
+            val maxOutputPixels = TiledOutputSize.maxOutputPixelsForMemoryClass(memoryClassMb)
             val processor = TiledOnnxProcessor(
                 inference = inference,
                 tileSize = tileSize,
