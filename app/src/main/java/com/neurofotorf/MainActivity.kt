@@ -149,9 +149,15 @@ private fun NeuroFotoScreen() {
                         result = processed
                         val usedAi = info.outputData.getBoolean(PhotoEnhancementWorker.KEY_USED_AI, false)
                         val modelWarning = info.outputData.getString(PhotoEnhancementWorker.KEY_MODEL_WARNING)
+                        if (!modelWarning.isNullOrBlank()) {
+                            // The model may have become unreadable after startup validation.
+                            // Re-enable download so the user can repair it without restarting.
+                            modelAvailable = false
+                            modelMessage = "AI-модель повреждена или несовместима. Скачайте её заново."
+                        }
                         message = when {
                             usedAi -> "Готово · Real-ESRGAN x4 · обработка завершена в фоне"
-                            !modelWarning.isNullOrBlank() -> "Готово · локальная обработка. AI-модель не прошла проверку — скачайте её заново."
+                            !modelWarning.isNullOrBlank() -> "Готово · локальная обработка. AI-модель не прошла проверку — её можно скачать заново."
                             else -> "Готово · локальная обработка завершена в фоне"
                         }
                     } else {
