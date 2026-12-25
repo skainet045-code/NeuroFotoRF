@@ -58,13 +58,13 @@ object LaMaModel {
             ?: error("LaMa output is not a tensor")
         require(image.type == OnnxJavaType.FLOAT && mask.type == OnnxJavaType.FLOAT &&
             output.type == OnnxJavaType.FLOAT) { "LaMa tensors must be float32" }
-        require(image.shape.contentEquals(longArrayOf(1, 3, 512, 512))) {
+        require(LaMaTensorShape.matches(image.shape, longArrayOf(1, 3, 512, 512))) {
             "Unexpected LaMa image tensor shape"
         }
-        require(mask.shape.contentEquals(longArrayOf(1, 1, 512, 512))) {
+        require(LaMaTensorShape.matches(mask.shape, longArrayOf(1, 1, 512, 512))) {
             "Unexpected LaMa mask tensor shape"
         }
-        require(output.shape.contentEquals(longArrayOf(1, 3, 512, 512))) {
+        require(LaMaTensorShape.matches(output.shape, longArrayOf(1, 3, 512, 512))) {
             "Unexpected LaMa output tensor shape"
         }
     }
