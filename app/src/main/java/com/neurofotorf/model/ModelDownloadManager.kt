@@ -153,6 +153,14 @@ class ModelDownloadManager(
         val connection = openHttpsConnection(URL(mirror), offset, previousValidator)
         try {
             val status = connection.responseCode
+            if (status == 416 && offset > 0L) {
+                part.delete()
+                resume.delete()
+                throw IOException("The saved partial range is no longer available; restarting download")
+            }
+            if (status == 408 || status == 425 || status == 429 || status in 500..599) {
+                throw IOException("Temporary model server error: HTTP $status")
+            }
             require(status == HttpURLConnection.HTTP_OK ||
                 status == HttpURLConnection.HTTP_PARTIAL) {
                 "Model server returned HTTP $status"
