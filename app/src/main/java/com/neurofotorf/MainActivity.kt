@@ -542,7 +542,14 @@ private fun NeuroFotoScreen() {
                     }
 
                     if (original != null && result == null) {
-                        Text("Что нужно восстановить?", color = Color.White)
+                        Text("Реставрация старого фото", color = Color.White)
+                        Text(
+                            "1. Найдите возможные царапины и проверьте красную подсказку. " +
+                                "2. Для широких разрывов выберите «Утраченный фрагмент» и закрасьте всю повреждённую область. " +
+                                "3. Запустите восстановление: LaMa заполнит только выделенные места, не применяя к остальному снимку контрастный фильтр.",
+                            color = Color(0xFF9AA3B2),
+                            style = MaterialTheme.typography.bodySmall
+                        )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(
                                 selected = brushPreset == RepairBrushPreset.SCRATCHES,
