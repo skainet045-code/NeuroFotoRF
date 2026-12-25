@@ -1,5 +1,43 @@
 # ONNX-модели и загрузчик NeuroФото
 
+## APK-подписанный JSON-каталог (Stage 1)
+
+Файл `app/src/main/assets/models-manifest.json` — единственный runtime-каталог для выбора модели загрузчиком. Его JSON-схема имеет `schemaVersion: 1` и версию каталога; документ входит в APK и не скачивается с сети. Это намеренный барьер доверия: удалённый JSON не может незаметно добавить URL, SHA или переключить бинарный артефакт.
+
+`ModelManifestParser` использует строгий kotlinx.serialization JSON decoder: неизвестные поля, lenient JSON, неверная версия схемы, дублирующиеся ID, плохой SHA-256, некорректный диапазон тензора и небезопасные URL отклоняются. `ModelManifestRepository` читает asset и преобразует только записи со статусом `ACTIVE` и `downloadable: true` в `ModelDefinition`. `ModelDownloadWorker` больше не использует статический каталог для допуска модели к скачиванию. Старые константы `ModelCatalog` сохранены для обратной совместимости UI и ONNX inference; тест сравнивает полный runtime contract с активной JSON-записью.
+
+У каждой записи есть:
+- `modelVersion` и закреплённый `revision`;
+- `sizeLabel` для UI, `expectedSizeBytes` только при известном точном размере и обязательный `maxBytes`;
+- SHA-256 и HTTPS provenance/licence;
+- приоритетное `mirrors.primary` и упорядоченный массив `mirrors.fallbacks`;
+- контракты input/output tensors: имя, тип элемента, shape, layout, color order и value range;
+- статус и причина блокировки кандидатов.
+
+### Зеркала и настройка Object Storage
+
+Для Real-ESRGAN x4plus в manifest Yandex Object Storage присутствует как первичный провайдер, но его `url` задан как JSON `null`, `requiresConfiguration: true`. Владелец пока не передал bucket и object key, поэтому реальный публичный URL нельзя сформировать безопасно. После размещения того же проверенного файла публичная ссылка обычно имеет вид:
+
+```text
+https://<bucket>.storage.yandexcloud.net/<key>
+```
+
+или
+
+```text
+https://storage.yandexcloud.net/<bucket>/<key>
+```
+
+Укажи реальную HTTPS object URL в поле primary. URL должен быть публично читаемым без cookie/авторизации, возвращать правильный объект и поддерживать byte-range для эффективного resume. Не используй имя bucket или object key-заглушку в production.
+
+Пока Yandex URL не задан, downloader продолжает использовать текущую рабочую цепочку fallback: закреплённый Hugging Face URL, затем immutable SkillSafe mirror. Поля GitHub Releases и GitFlic Releases зарезервированы как отключённые fallback-слоты (`url: null`); заполнять их можно только после фактической загрузки бинарного файла соответствующего SHA в Releases. URL репозитория исходного кода не является URL ONNX-файла.
+
+### Активные и исследовательские записи
+
+Сейчас downloadable только Real-ESRGAN x4plus. В JSON также описаны Real-ESRGAN general x4v3, LaMa FP32, DDColor-Tiny INT8, GFPGAN v1.4 INT8 и LivePortrait, но все они имеют `status: CANDIDATE`, `downloadable: false` и обязательную причину блокировки. Их presence в каталоге не делает их доступными из UI/Worker.
+
+LivePortrait особенно важно не представлять как один готовый небольшой ONNX: upstream pipeline состоит из нескольких graph components (appearance feature extractor, motion extractor, warping/SPADE generator, stitching). У всего набора пока нет закреплённых ONNX артефактов, единого проверенного размера, SHA и реальных tensor signatures. Указанная в manifest информация о размере кадра 256x256 — только архитектурная подсказка; точные имена и shapes каждого input/output нужно получать из metadata выбранного экспортированного графа. Загружаемым это станет только после выбора/лицензирования всех компонентов и Android smoke test.
+
 ## Общая архитектура
 
 Модели не хранятся в APK. APK содержит только статический доверенный каталог: ID модели, имя файла, закреплённые HTTPS URL, SHA-256, лимит размера, лицензионную информацию и контракты ONNX-тензоров.
@@ -121,7 +159,9 @@ com.neurofotorf
     PhotoEnhancementWorker.kt       # обработка фото (уже есть)
     ImageTiler / TiledOnnxProcessor  # этап 2
   model/
-    ModelCatalog.kt                 # доверенные метаданные моделей
+    ModelCatalog.kt                 # compatibility facade for runtime constants
+    ModelManifest.kt                # typed strict JSON schema/parser
+    ModelManifestRepository.kt      # APK asset + downloadable model resolution
     ModelDownloadManager.kt         # HTTPS / resume / SHA-256 / atomic install
     ModelDownloadWorker.kt          # foreground WorkManager job
     RealEsrganModel.kt               # текущая валидация/inference adapter
@@ -140,5 +180,7 @@ com.neurofotorf
 - Прогресс и возможность отмены восстанавливаются из WorkInfo.
 - HTTP Range принимается только при корректном Content-Range; частичные данные разных зеркал не объединяются.
 - Полный SHA-256 совпадает до установки; старый файл сохраняется при ошибке.
+- APK asset manifest является runtime source-of-truth; только ACTIVE+downloadable модели могут попасть в Worker.
+- Размерные проверки выполняются без Long overflow; Yandex/GitHub/GitFlic URL не подменяются вымышленными адресами.
 - Unit tests покрывают парсер Content-Range и стратегию append/restart/reject.
 - CI выполняет debug build, unit tests и lint. Физические Android-устройства требуются отдельно для подтверждения NNAPI/XNNPACK, provider fallback, времени и памяти.
