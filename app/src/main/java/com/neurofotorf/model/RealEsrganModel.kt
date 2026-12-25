@@ -38,20 +38,23 @@ object RealEsrganModel {
             add(OrtExecutionProvider.CPU)
         }
 
+        var selectedProvider = "unknown"
         val session = OrtSessionProviderFallback.open(
             providers = providers,
             openSession = { provider -> createSession(modelFile, provider) },
             validateSession = { candidate ->
                 validateTensorContract(candidate)
                 runSmokeTest(candidate)
-            }
+            },
+            onSelected = { selectedProvider = it.name }
         )
 
         return OnnxTileInference(
             session = session,
             inputName = ModelCatalog.INPUT_NAME,
             outputName = ModelCatalog.OUTPUT_NAME,
-            scaleFactor = ModelCatalog.SCALE_FACTOR
+            scaleFactor = ModelCatalog.SCALE_FACTOR,
+            executionProviderName = selectedProvider
         )
     }
 
