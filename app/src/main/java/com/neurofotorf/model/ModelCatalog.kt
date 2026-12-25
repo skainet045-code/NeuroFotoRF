@@ -24,6 +24,7 @@ data class ModelDefinition(
     val downloadUrls: List<String>,
     val sha256: String,
     val maxBytes: Long,
+    val expectedSizeBytes: Long? = null,
     val task: ModelTask,
     val licenseSpdx: String,
     val licenseUrl: String,
@@ -40,6 +41,9 @@ data class ModelDefinition(
         }
         require(sha256.matches(Regex("[a-fA-F0-9]{64}"))) { "Invalid SHA-256" }
         require(maxBytes > 0L) { "Model size limit must be positive" }
+        require(expectedSizeBytes == null || (expectedSizeBytes > 0L && expectedSizeBytes <= maxBytes)) {
+            "Expected model size must fit within the configured download limit"
+        }
         require(inputTensors.isNotEmpty() && outputTensors.isNotEmpty()) {
             "Model tensor contracts must not be empty"
         }
@@ -78,6 +82,7 @@ object ModelCatalog {
         downloadUrls = listOf(DOWNLOAD_URL),
         sha256 = SHA256,
         maxBytes = 256L * 1024L * 1024L,
+        expectedSizeBytes = 64L * 1024L * 1024L,
         task = ModelTask.SUPER_RESOLUTION,
         licenseSpdx = "BSD-3-Clause",
         licenseUrl = "https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE",
