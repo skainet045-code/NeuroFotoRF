@@ -237,6 +237,12 @@ class ModelDownloadManager private constructor(
                 null
             }
             val remainingBytes = connection.contentLengthLong
+            if (contentRange != null && remainingBytes >= 0L) {
+                val declaredRangeBytes = contentRange.endInclusive - contentRange.start + 1L
+                require(remainingBytes == declaredRangeBytes) {
+                    "Content-Length does not match the declared Content-Range"
+                }
+            }
             val totalBytes = contentRange?.totalBytes
                 ?: model.expectedSizeBytes
                 ?: if (remainingBytes >= 0L) offset + remainingBytes else null
