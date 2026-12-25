@@ -113,12 +113,13 @@ class OnnxTileInference(
         }
         val width = source.width
         val height = source.height
-        val pixels = IntArray(width * height)
-        source.getPixels(pixels, 0, width, 0, 0, width, height)
-        val adjusted = PixelEnhancer.process(pixels, width, height, pixelMode)
         return try {
+            val pixels = IntArray(width * height)
+            source.getPixels(pixels, 0, width, 0, 0, width, height)
+            val adjusted = PixelEnhancer.process(pixels, width, height, pixelMode)
             Bitmap.createBitmap(adjusted, width, height, Bitmap.Config.ARGB_8888)
         } finally {
+            // Release the native bitmap even if pixel extraction or filtering fails.
             source.recycle()
         }
     }
