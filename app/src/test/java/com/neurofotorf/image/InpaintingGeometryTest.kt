@@ -29,12 +29,18 @@ class InpaintingGeometryTest {
     }
 
     @Test fun cropRemainsSquareWhenPhotoCanContainSquareContext() {
-        val crop = InpaintingGeometry.contextCrop(
-            IntRect(1000, 250, 3000, 2750), 4000, 3000, 1.5f
-        )
+        val crop = InpaintingGeometry.contextCrop(IntRect(1000, 250, 3000, 2750), 4000, 3000, 1.5f)
         assertEquals(3000, crop.width)
         assertEquals(3000, crop.height)
         assertEquals(IntRect(500, 0, 3500, 3000), crop)
+    }
+
+    @Test fun smallDamageKeepsMoreContextAroundTheMask() {
+        assertEquals(1.5f, InpaintingGeometry.contextScaleFor(IntRect(10, 10, 30, 30), 100, 80))
+    }
+
+    @Test fun largeMissingAreaUsesTighterContextToPreserveMoreDetail() {
+        assertEquals(1.15f, InpaintingGeometry.contextScaleFor(IntRect(20, 10, 60, 50), 100, 80))
     }
 
     @Test(expected = IllegalArgumentException::class)
