@@ -45,6 +45,14 @@ object FaceRestorationPipeline {
                 val cropRect = FaceRestorationGeometry.contextCrop(
                     face.bounds, output.width, output.height, contextScale = 2.2f
                 )
+                // The inverse-warp and feather blend need several temporary
+                // buffers. Skip exceptionally large contexts rather than risk
+                // exhausting the app heap on high-resolution scans.
+                val cropPixels = cropRect.width.toLong() * cropRect.height.toLong()
+                if (cropPixels > MAX_CONTEXT_PIXELS) {
+                    skippedCount++
+                    continue
+                }
                 val crop = Bitmap.createBitmap(
                     output, cropRect.left, cropRect.top, cropRect.width, cropRect.height
                 )
@@ -146,4 +154,5 @@ object FaceRestorationPipeline {
     }
 
     private const val OUTPUT_SIZE = 512
+    private const val MAX_CONTEXT_PIXELS = 4_194_304L
 }
