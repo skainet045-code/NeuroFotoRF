@@ -49,6 +49,33 @@ class TiledOnnxProcessorTest {
         assertTrue(size.width.toLong() * size.height.toLong() <= 24_000_000L)
     }
 
+    @Test fun cappedOutputShrinksInferenceInputBeforeTiling() {
+        val output = TiledOutputSize.calculate(
+            4000, 3000, modelScale = 4, maxOutputPixels = 6_400_000
+        )
+        val input = TiledOutputSize.inferenceInputDimensions(
+            output.width, output.height, modelScale = 4
+        )
+        assertTrue(input.width < 4000)
+        assertTrue(input.height < 3000)
+        assertTrue(input.width.toLong() * input.height.toLong() * 16L >=
+            output.width.toLong() * output.height.toLong())
+        assertTrue(input.width.toLong() * input.height.toLong() * 16L <
+            output.width.toLong() * output.height.toLong() + 16L * (input.width + input.height))
+    }
+
+    @Test fun nativeScaleKeepsOriginalInferenceDimensions() {
+        val input = TiledOutputSize.inferenceInputDimensions(2048, 1536, modelScale = 4)
+        assertEquals(512, input.width)
+        assertEquals(384, input.height)
+    }
+
+    @Test fun ceilDivisionCoversOddOutputDimensions() {
+        val input = TiledOutputSize.inferenceInputDimensions(1001, 777, modelScale = 4)
+        assertEquals(251, input.width)
+        assertEquals(195, input.height)
+    }
+
     @Test fun tilesCoverImageWithinBounds() {
         val w=513; val h=389; val tiles=TileGeometry.create(w,h)
         assertEquals(0,tiles.minOf{it.left}); assertEquals(0,tiles.minOf{it.top})
