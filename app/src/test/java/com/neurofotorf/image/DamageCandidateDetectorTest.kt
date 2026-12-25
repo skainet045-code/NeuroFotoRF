@@ -35,6 +35,20 @@ class DamageCandidateDetectorTest {
     }
 
     @Test
+    fun rejectsDenseRepeatedLinesInsteadOfSuggestingLargeRepairArea() {
+        val width = 96
+        val height = 96
+        val pixels = IntArray(width * height) { 0xffeeeeee.toInt() }
+        for (y in 4 until height step 5) {
+            for (x in 2 until width - 2) pixels[y * width + x] = 0xff303030.toInt()
+        }
+
+        val result = DamageCandidateDetector.detectPixels(pixels, width, height)
+
+        assertEquals(0, result.candidatePixels)
+    }
+
+    @Test
     fun ignoresUniformUndamagedPhoto() {
         val pixels = IntArray(80 * 60) { 0xffa0a0a0.toInt() }
 
