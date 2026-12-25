@@ -25,7 +25,7 @@ class InpaintingGeometryTest {
         val crop = InpaintingGeometry.contextCrop(IntRect(0, 0, 20, 20), 100, 80, 2f)
         assertEquals(IntRect(0, 0, 40, 40), crop)
         val right = InpaintingGeometry.contextCrop(IntRect(90, 70, 100, 80), 100, 80, 2f)
-        assertEquals(IntRect(80, 40, 100, 80), right)
+        assertEquals(IntRect(80, 60, 100, 80), right)
     }
 
     @Test(expected = IllegalArgumentException::class)
