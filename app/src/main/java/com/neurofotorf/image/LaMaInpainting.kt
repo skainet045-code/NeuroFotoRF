@@ -61,7 +61,7 @@ object LaMaInpainting {
                     try {
                         val bytes = ByteBuffer.allocate(INPUT_SIZE * INPUT_SIZE * BYTES_PER_PIXEL)
                             .order(ByteOrder.BIG_ENDIAN)
-                        generated.forEach(bytes::putInt)
+                        for (pixel in generated) bytes.putInt(pixel)
                         tileStore.seek(index * tileByteCount)
                         tileStore.write(bytes.array())
                     } finally {
