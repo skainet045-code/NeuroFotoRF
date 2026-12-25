@@ -15,6 +15,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.neurofotorf.model.ModelCatalog
 import com.neurofotorf.model.LaMaModel
+import com.neurofotorf.model.DdColorModel
 import com.neurofotorf.model.RealEsrganModel
 import java.io.File
 import java.io.FileOutputStream
@@ -66,6 +67,8 @@ class PhotoEnhancementWorker(
         var inference: OnnxTileInference? = null
         var modelWarning: String? = null
         var usedInpainting = false
+        var usedColorization = false
+        var completedBeforeEnhancement = 0f
         var preserveInputForRetry = false
         return try {
             val decoded = withContext(Dispatchers.IO) {
@@ -104,9 +107,42 @@ class PhotoEnhancementWorker(
                 ))
             }
 
+            completedBeforeEnhancement = if (usedInpainting) 0.12f else 0f
+            if (inputData.getBoolean(KEY_COLORIZE, false)) {
+                check(DdColorModel.isInstalled(applicationContext)) {
+                    "Сначала скачайте и проверьте модель DDColor-Tiny"
+                }
+                setProgress(workDataOf(
+                    KEY_PROGRESS to (completedBeforeEnhancement + 0.03f),
+                    KEY_INPUT_FILE to inputFile.absolutePath,
+                    KEY_REQUESTED_AT to requestedAt
+                ))
+                val activeSource = source ?: decoded
+                val colorized = withContext(Dispatchers.IO) {
+                    val colorModel = DdColorModel.open(applicationContext)
+                    try {
+                        withContext(Dispatchers.Default) {
+                            DdColorColorizer.process(activeSource, colorModel)
+                        }
+                    } finally {
+                        colorModel.close()
+                    }
+                }
+                // DDColor's session is closed before Real-ESRGAN is opened.
+                if (activeSource !== colorized) activeSource.recycle()
+                source = colorized
+                usedColorization = true
+                completedBeforeEnhancement = (completedBeforeEnhancement + 0.25f).coerceAtMost(0.45f)
+                setProgress(workDataOf(
+                    KEY_PROGRESS to completedBeforeEnhancement,
+                    KEY_INPUT_FILE to inputFile.absolutePath,
+                    KEY_REQUESTED_AT to requestedAt
+                ))
+            }
+
             val modelFile = ModelCatalog.file(applicationContext)
-            // The LaMa session is already closed here. Only one ONNX session is
-            // ever alive in this worker.
+            // LaMa and DDColor sessions have both been closed before Real-ESRGAN.
+            // Only one ONNX session is ever alive in this worker.
             if (modelFile.isFile) {
                 val modelResult = withContext(Dispatchers.IO) {
                     try {
@@ -144,7 +180,7 @@ class PhotoEnhancementWorker(
             var lastProgressPercent = -1
             var lastNotificationPercent = -5
             val enhanced = processor.processToBitmap(source ?: decoded, mode) { fraction ->
-                val overallFraction = if (usedInpainting) 0.12f + fraction * 0.88f else fraction
+                val overallFraction = completedBeforeEnhancement + fraction * (1f - completedBeforeEnhancement)
                 val percent = (overallFraction * 100f).toInt().coerceIn(0, 100)
                 // WorkManager updates are suspend calls: don't block the inference thread
                 // with runBlocking for every tile.
@@ -196,8 +232,9 @@ class PhotoEnhancementWorker(
                 workDataOf(
                     KEY_INPUT_FILE to sourceArchive.absolutePath,
                     KEY_OUTPUT_FILE to outputFile.absolutePath,
-                    KEY_USED_AI to (inference != null),
+                    KEY_USED_AI to (inference != null || usedColorization),
                     KEY_USED_INPAINTING to usedInpainting,
+                    KEY_USED_COLORIZATION to usedColorization,
                     KEY_MODEL_WARNING to modelWarning.orEmpty(),
                     KEY_REQUESTED_AT to requestedAt
                 )
@@ -283,6 +320,8 @@ class PhotoEnhancementWorker(
         const val KEY_USED_AI = "used_ai"
         const val KEY_MASK_FILE = "mask_file"
         const val KEY_USED_INPAINTING = "used_inpainting"
+        const val KEY_COLORIZE = "colorize"
+        const val KEY_USED_COLORIZATION = "used_colorization"
         const val KEY_MODEL_WARNING = "model_warning"
         const val KEY_ERROR = "error"
         const val UNIQUE_WORK_NAME = "neurofoto-photo-enhancement"
