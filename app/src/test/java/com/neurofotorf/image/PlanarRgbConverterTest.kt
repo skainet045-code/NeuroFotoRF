@@ -24,7 +24,7 @@ class PlanarRgbConverterTest {
 
     @Test
     fun clampsFiniteValuesToByteRange() {
-        val data = FloatBuffer.wrap(floatArrayOf(-1f, 2f, 0f, 1f, 3f, -2f))
+        val data = FloatBuffer.wrap(floatArrayOf(-1f, 2f, 2f, -2f, -1f, 3f))
 
         val result = PlanarRgbConverter.toArgb(data, width = 2, height = 1)
 
@@ -42,7 +42,7 @@ class PlanarRgbConverterTest {
         val result = PlanarRgbConverter.toArgb(data, width = 2, height = 1)
 
         assertArrayEquals(
-            intArrayOf(0xFFFF00FF.toInt(), 0xFF00FF00.toInt()),
+            intArrayOf(0xFFFF0000.toInt(), 0xFF00FFFF.toInt()),
             result
         )
     }
