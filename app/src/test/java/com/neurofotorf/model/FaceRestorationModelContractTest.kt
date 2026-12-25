@@ -28,6 +28,26 @@ class FaceRestorationModelContractTest {
         assertEquals("restored_face", io.output)
     }
 
+    @Test fun explicitOutputSelectionResolvesAmbiguousGraph() {
+        val metadata = FaceRestorationModelMetadata(
+            listOf(tensor("x")), listOf(tensor("restored"), tensor("coarse"))
+        )
+        assertEquals("coarse", FaceRestorationModelContract.validate(metadata, "coarse").output)
+    }
+
+    @Test fun explicitOutputMustMatchActualImageTensor() {
+        val metadata = FaceRestorationModelMetadata(
+            listOf(tensor("x")),
+            listOf(tensor("restored"), tensor("features", listOf(1,64,64,64)))
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            FaceRestorationModelContract.validate(metadata, "features")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            FaceRestorationModelContract.validate(metadata, "missing")
+        }
+    }
+
     @Test fun acceptsDynamicBatch() {
         FaceRestorationModelContract.validate(
             FaceRestorationModelMetadata(
@@ -53,7 +73,7 @@ class FaceRestorationModelContractTest {
         }
     }
 
-    @Test fun rejectsAmbiguousImageOutputs() {
+    @Test fun rejectsAmbiguousImageOutputsWithoutConfiguration() {
         assertThrows(IllegalArgumentException::class.java) {
             FaceRestorationModelContract.validate(
                 FaceRestorationModelMetadata(listOf(tensor("x")), listOf(tensor("y1"), tensor("y2")))
