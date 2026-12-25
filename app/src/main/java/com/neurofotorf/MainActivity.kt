@@ -32,6 +32,7 @@ import com.neurofotorf.model.ModelDownloader
 import com.neurofotorf.model.RealEsrganModel
 import com.neurofotorf.storage.PhotoStore
 import com.neurofotorf.ui.BeforeAfterSlider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
 import androidx.compose.runtime.livedata.observeAsState
@@ -89,10 +90,14 @@ private fun NeuroFotoScreen() {
             if (!modelFile.isFile || modelFile.length() == 0L) {
                 false
             } else {
-                runCatching {
+                try {
                     RealEsrganModel.open(context).close()
                     true
-                }.getOrDefault(false)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    false
+                }
             }
         }
         modelAvailable = installedModelIsUsable
@@ -206,6 +211,8 @@ private fun NeuroFotoScreen() {
                         result = null
                         message = "Фото загружено — теперь нажмите «Улучшить фото»"
                     }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (error: Exception) {
                     message = "Ошибка открытия фото: ${error.localizedMessage ?: error.javaClass.simpleName}"
                 } finally {
@@ -425,6 +432,8 @@ private fun NeuroFotoScreen() {
                                     }
                                     modelAvailable = true
                                     modelMessage = "Real-ESRGAN x4 сохранена и проверена. Все режимы используют нейросетевое увеличение."
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
                                 } catch (error: Exception) {
                                     modelMessage = "Не удалось подключить модель: ${error.message}"
                                 } finally {
@@ -517,6 +526,10 @@ private fun NeuroFotoScreen() {
                                     busy = false
                                     message = "Другая фотография уже обрабатывается. Дождитесь её завершения."
                                 }
+                            } catch (cancelled: CancellationException) {
+                                inputFile?.delete()
+                                busy = false
+                                throw cancelled
                             } catch (error: Exception) {
                                 inputFile?.delete()
                                 busy = false
