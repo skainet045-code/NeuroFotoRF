@@ -23,3 +23,31 @@ The model binary is not bundled in the APK. The application downloads it to priv
 - Publisher-declared license: Apache License 2.0. Preserve attribution to the DDColor authors.
 - Training-data note: the upstream checkpoint was trained on ImageNet. ImageNet's access terms restrict dataset use to non-commercial research and education; whether those restrictions extend to trained weights is legally unsettled. Obtain legal review before commercial or public-store distribution.
 - The model binary is not bundled in the APK. The app downloads it only after explicit user action and verifies the pinned SHA-256 before use.
+
+
+## Face-restoration candidates (not approved for distribution)
+
+### RestoreFormer / RestoreFormer++
+
+- Upstream projects: https://github.com/wzhouxiff/RestoreFormer and https://github.com/wzhouxiff/RestoreFormerPlusPlus
+- The upstream repositories declare Apache-2.0 for their source code.
+- RestoreFormer++ states that its training used FFHQ and that trained checkpoints are distributed separately via Google Drive. Its README also says related code is borrowed from GFPGAN.
+- **Decision: do not download, bundle, or offer these checkpoints yet.** The repository license does not by itself establish the redistribution terms for separately hosted checkpoint files, nor does it settle rights and restrictions attached to the FFHQ source images or borrowed components. Obtain written confirmation or a model-specific license and review all notices before shipping.
+- Android ONNX conversion, numerical parity, memory use, and device performance have not been validated.
+
+### GFPGAN
+
+- Upstream project: https://github.com/TencentARC/GFPGAN
+- The source repository declares Apache-2.0 and documents training on FFHQ, with separately downloaded pretrained weights.
+- **Decision: source-code license alone is not approval for shipping a particular checkpoint.** Confirm the exact checkpoint's redistribution license, all third-party model notices, and the FFHQ dataset terms before distributing weights or an ONNX conversion.
+- No GFPGAN model is currently bundled or activated in NeuroFotoRF.
+
+### CodeFormer
+
+- Upstream project: https://github.com/sczhou/CodeFormer
+- The upstream repository specifies NTU S-Lab License 1.0, not Apache-2.0.
+- **Decision: excluded from the commercial/public-store model shortlist unless the rights holder grants an explicit compatible license.**
+
+### Release gate
+
+A face-restoration model may be added only after the project records: (1) exact source URL and immutable revision; (2) exact checkpoint URL and SHA-256; (3) explicit redistribution and commercial-use permission for that checkpoint; (4) training-data and third-party component notices; (5) ONNX input/output contract and reproducible smoke test; and (6) Android memory/performance measurements. An Apache-2.0 label on repository source code is not sufficient evidence for the checkpoint.
