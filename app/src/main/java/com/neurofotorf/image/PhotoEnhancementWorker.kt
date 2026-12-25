@@ -33,7 +33,9 @@ class PhotoEnhancementWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        val inputPath = inputData.getString(KEY_INPUT_FILE) ?: return Result.failure()
+        val requestedAt = inputData.getLong(KEY_REQUESTED_AT, 0L)
+        val inputPath = inputData.getString(KEY_INPUT_FILE)
+            ?: return Result.failure(workDataOf(KEY_ERROR to "Не найден исходный файл фотографии", KEY_REQUESTED_AT to requestedAt))
         val modeName = inputData.getString(KEY_MODE) ?: EnhancementMode.PORTRAIT.name
         val mode = runCatching { EnhancementMode.valueOf(modeName) }
             .getOrDefault(EnhancementMode.PORTRAIT)
@@ -48,11 +50,15 @@ class PhotoEnhancementWorker(
         val sourceArchiveTemp = File(outputDirectory, "$id-original.tmp")
 
         if (inputFile.canonicalFile.parentFile != inputDirectory || !inputFile.isFile) {
-            return Result.failure(workDataOf(KEY_ERROR to "Не найден исходный файл фотографии"))
+            return Result.failure(workDataOf(KEY_ERROR to "Не найден исходный файл фотографии", KEY_REQUESTED_AT to requestedAt))
         }
 
         setForeground(createForegroundInfo(0))
-        setProgress(workDataOf(KEY_PROGRESS to 0f, KEY_INPUT_FILE to inputFile.absolutePath))
+        setProgress(workDataOf(
+            KEY_PROGRESS to 0f,
+            KEY_INPUT_FILE to inputFile.absolutePath,
+            KEY_REQUESTED_AT to requestedAt
+        ))
         var source: Bitmap? = null
         var inference: OnnxTileInference? = null
         var modelWarning: String? = null
@@ -60,7 +66,7 @@ class PhotoEnhancementWorker(
         return try {
             val decoded = withContext(Dispatchers.IO) {
                 BitmapFactory.decodeFile(inputFile.absolutePath)
-            } ?: return Result.failure(workDataOf(KEY_ERROR to "Не удалось открыть фото"))
+            } ?: return Result.failure(workDataOf(KEY_ERROR to "Не удалось открыть фото", KEY_REQUESTED_AT to requestedAt))
             source = decoded
 
             val modelFile = ModelCatalog.file(applicationContext)
@@ -112,7 +118,8 @@ class PhotoEnhancementWorker(
                 if (percent != lastProgressPercent) {
                     setProgress(workDataOf(
                         KEY_PROGRESS to fraction,
-                        KEY_INPUT_FILE to inputFile.absolutePath
+                        KEY_INPUT_FILE to inputFile.absolutePath,
+                        KEY_REQUESTED_AT to requestedAt
                     ))
                     lastProgressPercent = percent
                 }
@@ -158,7 +165,7 @@ class PhotoEnhancementWorker(
                     KEY_OUTPUT_FILE to outputFile.absolutePath,
                     KEY_USED_AI to (inference != null),
                     KEY_MODEL_WARNING to modelWarning.orEmpty(),
-                    KEY_REQUESTED_AT to inputData.getLong(KEY_REQUESTED_AT, 0L)
+                    KEY_REQUESTED_AT to requestedAt
                 )
             )
         } catch (cancelled: CancellationException) {
@@ -183,7 +190,10 @@ class PhotoEnhancementWorker(
             sourceArchive.delete()
             sourceArchiveTemp.delete()
             Result.failure(
-                workDataOf(KEY_ERROR to (error.localizedMessage ?: error.javaClass.simpleName))
+                workDataOf(
+                    KEY_ERROR to (error.localizedMessage ?: error.javaClass.simpleName),
+                    KEY_REQUESTED_AT to requestedAt
+                )
             )
         } finally {
             // Cleanup must be best-effort and independent: a native ONNX close
