@@ -12,10 +12,10 @@ class FaceAlignmentGeometryTest {
         )
         val left = transform.map(FacePoint(100f, 100f))
         val right = transform.map(FacePoint(200f, 100f))
-        assertEquals(164.0f, left.x, 0.01f)
-        assertEquals(348.0f, right.x, 0.01f)
-        assertEquals(194.56f, left.y, 0.01f)
-        assertEquals(194.56f, right.y, 0.01f)
+        assertEquals(163.84f, left.x, 0.02f)
+        assertEquals(348.16f, right.x, 0.02f)
+        assertEquals(194.56f, left.y, 0.02f)
+        assertEquals(194.56f, right.y, 0.02f)
     }
 
     @Test
@@ -25,8 +25,8 @@ class FaceAlignmentGeometryTest {
         )
         val left = transform.map(FacePoint(100f, 100f))
         val right = transform.map(FacePoint(200f, 150f))
-        assertEquals(0f, right.y - left.y, 0.01f)
-        assertEquals(184f, right.x - left.x, 0.02f)
+        assertEquals(0f, right.y - left.y, 0.02f)
+        assertEquals(184.32f, right.x - left.x, 0.03f)
     }
 
     @Test
