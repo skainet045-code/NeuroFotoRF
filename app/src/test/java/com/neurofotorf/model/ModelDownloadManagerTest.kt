@@ -50,6 +50,31 @@ class ModelDownloadManagerTest {
     }
 
     @Test
+    fun rejectsContentRangeWhoseLengthWouldOverflowLong() {
+        assertThrows(IllegalArgumentException::class.java) {
+            parseContentRange("bytes 0-9223372036854775807/*")
+        }
+    }
+
+    @Test
+    fun rejectsOffsetPlusResponseLengthOverflowBeforeAddition() {
+        assertThrows(IllegalArgumentException::class.java) {
+            calculateBoundedByteTotal(
+                offset = Long.MAX_VALUE - 4L,
+                responseLength = 10L,
+                maxBytes = Long.MAX_VALUE
+            )
+        }
+    }
+
+    @Test
+    fun allowsLargestRepresentableRangeLengthWhenOffsetIsZero() {
+        val range = parseContentRange("bytes 0-9223372036854775806/*")
+
+        assertEquals(Long.MAX_VALUE, range.lengthBytes)
+    }
+
+    @Test
     fun rejectsMalformedContentRange() {
         assertThrows(IllegalArgumentException::class.java) {
             parseContentRange("bytes nope")

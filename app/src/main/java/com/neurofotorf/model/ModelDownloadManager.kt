@@ -53,7 +53,31 @@ data class ContentRange(
     val start: Long,
     val endInclusive: Long,
     val totalBytes: Long?
-)
+) {
+    /** Inclusive byte-range length, checked before adding one. */
+    val lengthBytes: Long
+        get() {
+            require(start >= 0L && endInclusive >= start) { "Invalid Content-Range bounds" }
+            val difference = endInclusive - start
+            require(difference < Long.MAX_VALUE) { "Content-Range length exceeds the supported Long range" }
+            return difference + 1L
+        }
+}
+
+/** Adds a response length to an offset without allowing signed Long overflow or limit bypass. */
+internal fun calculateBoundedByteTotal(
+    offset: Long,
+    responseLength: Long,
+    maxBytes: Long
+): Long {
+    require(offset >= 0L && responseLength >= 0L && maxBytes > 0L) {
+        "Byte offsets and limits must be non-negative, with a positive maximum"
+    }
+    require(offset <= maxBytes && responseLength <= maxBytes - offset) {
+        "Model file exceeds the download size limit"
+    }
+    return offset + responseLength
+}
 
 enum class DownloadResponseMode {
     APPEND,
@@ -82,7 +106,10 @@ internal fun parseContentRange(header: String?): ContentRange {
     require(total == null || (total > 0L && end < total)) {
         "Invalid Content-Range total"
     }
-    return ContentRange(start, end, total)
+    return ContentRange(start, end, total).also {
+        // Validate the inclusive length now, not later when Content-Length is compared.
+        it.lengthBytes
+    }
 }
 
 /**
@@ -241,25 +268,25 @@ class ModelDownloadManager private constructor(
                 null
             }
             val remainingBytes = connection.contentLengthLong
+            val responseTotalBytes = if (remainingBytes >= 0L) {
+                // Check the bound before addition; offset + Content-Length can overflow Long.
+                calculateBoundedByteTotal(offset, remainingBytes, sizeLimit)
+            } else {
+                null
+            }
             if (contentRange != null && remainingBytes >= 0L) {
-                val declaredRangeBytes = contentRange.endInclusive - contentRange.start + 1L
-                require(remainingBytes == declaredRangeBytes) {
+                require(remainingBytes == contentRange.lengthBytes) {
                     "Content-Length does not match the declared Content-Range"
                 }
             }
             val totalBytes = contentRange?.totalBytes
                 ?: model.expectedSizeBytes
-                ?: if (remainingBytes >= 0L) offset + remainingBytes else null
+                ?: responseTotalBytes
 
             if (totalBytes != null) {
-                require(totalBytes <= sizeLimit) { "Model file exceeds the download size limit" }
+                require(totalBytes in 1L..sizeLimit) { "Model file exceeds the download size limit" }
                 require(model.expectedSizeBytes == null || totalBytes == model.expectedSizeBytes) {
                     "Model mirror returned an unexpected file size"
-                }
-            }
-            if (remainingBytes >= 0L) {
-                require(offset + remainingBytes <= sizeLimit) {
-                    "Model file exceeds the download size limit"
                 }
             }
 
@@ -289,11 +316,16 @@ class ModelDownloadManager private constructor(
                             currentCoroutineContext().ensureActive()
                             val count = input.read(buffer)
                             if (count < 0) break
-                            copiedThisRequest += count.toLong()
-                            val downloaded = offset + copiedThisRequest
-                            require(downloaded <= sizeLimit) {
-                                "Model file exceeds the download size limit"
-                            }
+                            copiedThisRequest = calculateBoundedByteTotal(
+                                copiedThisRequest,
+                                count.toLong(),
+                                sizeLimit
+                            )
+                            val downloaded = calculateBoundedByteTotal(
+                                offset,
+                                copiedThisRequest,
+                                sizeLimit
+                            )
                             if (totalBytes != null) {
                                 require(downloaded <= totalBytes) {
                                     "Model server sent more bytes than declared"

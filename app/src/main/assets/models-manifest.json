@@ -1,0 +1,317 @@
+{
+  "schemaVersion": 1,
+  "catalogVersion": "2026.12.25",
+  "models": [
+    {
+      "id": "realesrgan-x4plus",
+      "displayName": "Real-ESRGAN x4plus",
+      "modelVersion": "1.0.0",
+      "revision": "107475e49b7d46412cc966481efccc3500955801",
+      "fileName": "realesrgan-x4plus.onnx",
+      "task": "SUPER_RESOLUTION",
+      "status": "ACTIVE",
+      "downloadable": true,
+      "sizeLabel": "63.95 MB",
+      "expectedSizeBytes": null,
+      "maxBytes": 100663296,
+      "sha256": "4851ec156207d271f5328605d0582eeb851e656227da8aca093ced9e60789291",
+      "mirrors": {
+        "primary": {
+          "provider": "Yandex Object Storage",
+          "url": null,
+          "requiresConfiguration": true
+        },
+        "fallbacks": [
+          {
+            "provider": "Hugging Face (pinned revision)",
+            "url": "https://huggingface.co/skillsafe-ai/realesrgan-x4plus/resolve/107475e49b7d46412cc966481efccc3500955801/model.onnx",
+            "requiresConfiguration": false
+          },
+          {
+            "provider": "SkillSafe immutable mirror",
+            "url": "https://models.skillsafe.ai/realesrgan-x4plus@v0.2.5.0/model.onnx",
+            "requiresConfiguration": false
+          },
+          {
+            "provider": "GitHub Releases",
+            "url": null,
+            "requiresConfiguration": true
+          },
+          {
+            "provider": "GitFlic Releases",
+            "url": null,
+            "requiresConfiguration": true
+          }
+        ]
+      },
+      "license": {
+        "spdx": "BSD-3-Clause",
+        "url": "https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE",
+        "note": "Сохранить upstream attribution и текст лицензии."
+      },
+      "provenanceUrl": "https://huggingface.co/skillsafe-ai/realesrgan-x4plus",
+      "tensors": {
+        "inputs": [
+          {
+            "name": "input",
+            "elementType": "FLOAT32",
+            "shape": [1, 3, -1, -1],
+            "layout": "NCHW",
+            "colorOrder": "RGB",
+            "minimumValue": 0.0,
+            "maximumValue": 1.0
+          }
+        ],
+        "outputs": [
+          {
+            "name": "output",
+            "elementType": "FLOAT32",
+            "shape": [1, 3, -1, -1],
+            "layout": "NCHW",
+            "colorOrder": "RGB",
+            "minimumValue": 0.0,
+            "maximumValue": 1.0
+          }
+        ]
+      },
+      "tensorContractNote": "Пространственный размер output в четыре раза больше input по каждой оси H и W.",
+      "activationBlocker": null
+    },
+    {
+      "id": "realesr-general-x4v3",
+      "displayName": "Real-ESRGAN general x4v3",
+      "modelVersion": "candidate",
+      "revision": "candidate-export-not-device-validated",
+      "fileName": "realesr-general-x4v3.onnx",
+      "task": "SUPER_RESOLUTION",
+      "status": "CANDIDATE",
+      "downloadable": false,
+      "sizeLabel": "4,866,420 bytes (~4.64 MB)",
+      "expectedSizeBytes": 4866420,
+      "maxBytes": 16777216,
+      "sha256": "7b10e80021ec3e0ff35017ae5022791879d93a799b2e201e1010a37510202266",
+      "mirrors": {
+        "primary": null,
+        "fallbacks": []
+      },
+      "license": {
+        "spdx": "BSD-3-Clause",
+        "url": "https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE",
+        "note": "Требуется подтвердить права на выбранный точный ONNX export и provenance файла."
+      },
+      "provenanceUrl": "https://huggingface.co/skillsafe-ai/realesr-general-x4v3",
+      "tensors": {
+        "inputs": [
+          {
+            "name": "input",
+            "elementType": "FLOAT32",
+            "shape": [1, 3, -1, -1],
+            "layout": "NCHW",
+            "colorOrder": "RGB",
+            "minimumValue": 0.0,
+            "maximumValue": 1.0
+          }
+        ],
+        "outputs": [
+          {
+            "name": "output",
+            "elementType": "FLOAT32",
+            "shape": [1, 3, -1, -1],
+            "layout": "NCHW",
+            "colorOrder": "RGB",
+            "minimumValue": 0.0,
+            "maximumValue": 1.0
+          }
+        ]
+      },
+      "tensorContractNote": "Ожидаемый x4 scale должен быть подтверждён smoke-test конкретного ONNX-файла.",
+      "activationBlocker": "Не прошёл сравнительный Android ORT benchmark и проверку качества на реальных устройствах."
+    },
+    {
+      "id": "lama-fp32",
+      "displayName": "LaMa FP32 Inpainting",
+      "modelVersion": "candidate",
+      "revision": "candidate-export-not-android-validated",
+      "fileName": "lama_fp32.onnx",
+      "task": "INPAINTING",
+      "status": "CANDIDATE",
+      "downloadable": false,
+      "sizeLabel": "~208 MB",
+      "expectedSizeBytes": null,
+      "maxBytes": 268435456,
+      "sha256": "1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6",
+      "mirrors": {
+        "primary": null,
+        "fallbacks": []
+      },
+      "license": {
+        "spdx": "Apache-2.0",
+        "url": "https://huggingface.co/sapienkit/LaMa-ONNX",
+        "note": "Для Places2 требуется attribution по CC-BY-4.0; проверить точный export и runtime operators."
+      },
+      "provenanceUrl": "https://huggingface.co/sapienkit/LaMa-ONNX",
+      "tensors": {
+        "inputs": [
+          {
+            "name": "image",
+            "elementType": "FLOAT32",
+            "shape": [1, 3, 512, 512],
+            "layout": "NCHW",
+            "colorOrder": "RGB",
+            "minimumValue": 0.0,
+            "maximumValue": 1.0
+          },
+          {
+            "name": "mask",
+            "elementType": "FLOAT32",
+            "shape": [1, 1, 512, 512],
+            "layout": "NCHW",
+            "colorOrder": "MASK",
+            "minimumValue": 0.0,
+            "maximumValue": 1.0
+          }
+        ],
+        "outputs": [
+          {
+            "name": "output",
+            "elementType": "FLOAT32",
+            "shape": [1, 3, 512, 512],
+            "layout": "NCHW",
+            "colorOrder": "RGB",
+            "minimumValue": 0.0,
+            "maximumValue": 255.0
+          }
+        ]
+      },
+      "tensorContractNote": "Маска: 1 означает восстановление, 0 — сохранить. Выход этого export уже 0..255; не умножать повторно на 255.",
+      "activationBlocker": "Крупная модель (~208 MB), требуется проверка DFT/Fourier operators, памяти и скорости на Android ORT."
+    },
+    {
+      "id": "ddcolor-paper-tiny-int8",
+      "displayName": "DDColor-Tiny INT8",
+      "modelVersion": "candidate",
+      "revision": "candidate-paper-tiny-int8-export",
+      "fileName": "ddcolor-paper-tiny-int8.onnx",
+      "task": "COLORIZATION",
+      "status": "CANDIDATE",
+      "downloadable": false,
+      "sizeLabel": "56,619,279 bytes (~54.0 MiB)",
+      "expectedSizeBytes": 56619279,
+      "maxBytes": 134217728,
+      "sha256": "29f3a5f5f794959faebaf034a142c34712833623f9ce672f6ef8f0a8ae8e5f5a",
+      "mirrors": {
+        "primary": null,
+        "fallbacks": []
+      },
+      "license": {
+        "spdx": "Apache-2.0",
+        "url": "https://huggingface.co/momoapps/optimix-models",
+        "note": "Для указанных весов отмечена зависимость от ImageNet; права на training data и коммерческое распространение требуют отдельного юридического review."
+      },
+      "provenanceUrl": "https://huggingface.co/momoapps/optimix-models",
+      "tensors": {
+        "inputs": [
+          {
+            "name": "input",
+            "elementType": "FLOAT32",
+            "shape": [1, 3, 512, 512],
+            "layout": "NCHW",
+            "colorOrder": "RGB",
+            "minimumValue": 0.0,
+            "maximumValue": 1.0
+          }
+        ],
+        "outputs": [
+          {
+            "name": "output",
+            "elementType": "FLOAT32",
+            "shape": [1, 2, 512, 512],
+            "layout": "NCHW",
+            "colorOrder": "LAB_AB",
+            "minimumValue": -128.0,
+            "maximumValue": 127.0
+          }
+        ]
+      },
+      "tensorContractNote": "INT8 относится к весам (weight-only); I/O остаётся FLOAT32. Выход — два канала Lab a/b; L берётся из исходного изображения. Для mobile model card рекомендует CPU EP.",
+      "activationBlocker": "Коммерческие права на веса и ImageNet training data не подтверждены."
+    },
+    {
+      "id": "gfpgan-v14-int8",
+      "displayName": "GFPGAN v1.4 INT8",
+      "modelVersion": "candidate",
+      "revision": "candidate-int8-export",
+      "fileName": "gfpgan-v1.4-int8.onnx",
+      "task": "FACE_RESTORATION",
+      "status": "CANDIDATE",
+      "downloadable": false,
+      "sizeLabel": "85,567,123 bytes (~81.6 MiB)",
+      "expectedSizeBytes": 85567123,
+      "maxBytes": 134217728,
+      "sha256": "9771b4b4eb9568d4458bbee4ebb59ef9380827a6f91a5814603b08bf356db91b",
+      "mirrors": {
+        "primary": null,
+        "fallbacks": []
+      },
+      "license": {
+        "spdx": "Apache-2.0",
+        "url": "https://github.com/TencentARC/GFPGAN/blob/master/LICENSE",
+        "note": "Лицензия кода/карточки весов не снимает неопределённость прав на FFHQ training data; требуется юридическое подтверждение для коммерческой версии."
+      },
+      "provenanceUrl": "https://huggingface.co/momoapps/optimix-models",
+      "tensors": {
+        "inputs": [
+          {
+            "name": "input",
+            "elementType": "FLOAT32",
+            "shape": [1, 3, 512, 512],
+            "layout": "NCHW",
+            "colorOrder": "RGB",
+            "minimumValue": -1.0,
+            "maximumValue": 1.0
+          }
+        ],
+        "outputs": [
+          {
+            "name": "output",
+            "elementType": "FLOAT32",
+            "shape": [1, 3, 512, 512],
+            "layout": "NCHW",
+            "colorOrder": "RGB",
+            "minimumValue": -1.0,
+            "maximumValue": 1.0
+          }
+        ]
+      },
+      "tensorContractNote": "Один предварительно выровненный face crop 512x512. Нужны независимые detector, landmark alignment и мягкое blending.",
+      "activationBlocker": "Требуется подтверждение прав на точные weights/FFHQ и проверка графа на Android ORT."
+    },
+    {
+      "id": "liveportrait-pipeline",
+      "displayName": "LivePortrait animation pipeline",
+      "modelVersion": "candidate",
+      "revision": "upstream-pipeline-not-export-pinned",
+      "fileName": "liveportrait-multi-model",
+      "task": "FACE_ANIMATION",
+      "status": "CANDIDATE",
+      "downloadable": false,
+      "sizeLabel": "Несколько ONNX-графов; размер единого набора и формат экспорта не закреплены",
+      "expectedSizeBytes": null,
+      "maxBytes": 1073741824,
+      "sha256": null,
+      "mirrors": {
+        "primary": null,
+        "fallbacks": []
+      },
+      "license": {
+        "spdx": "MIT",
+        "url": "https://github.com/KwaiVGI/LivePortrait/blob/main/LICENSE",
+        "note": "MIT относится к upstream коду. Права на checkpoints и используемый face detector проверяются отдельно; InsightFace models из примеров могут иметь non-commercial ограничения."
+      },
+      "provenanceUrl": "https://github.com/KwaiVGI/LivePortrait",
+      "tensors": null,
+      "tensorContractNote": "Это не одна ONNX-модель. Pipeline включает appearance feature extractor, motion extractor, warping/SPADE generator и stitching. В upstream image branch обычно подаётся как RGB FLOAT32 NCHW 256x256; keypoint/feature tensors различаются по графам. Точные имена, типы, формы и диапазоны должны быть считаны из каждого закреплённого ONNX export через OrtSession metadata до добавления артефактов в каталог.",
+      "activationBlocker": "Нет закреплённого набора ONNX-артефактов с размерами, SHA-256, точными graph I/O контрактами, Android operator-coverage и полностью проверенными коммерческими правами."
+    }
+  ]
+}

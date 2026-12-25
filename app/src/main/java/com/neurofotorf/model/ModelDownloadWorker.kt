@@ -35,8 +35,21 @@ class ModelDownloadWorker(
         val modelId = inputData.getString(KEY_MODEL_ID)
             ?: return Result.failure(workDataOf(KEY_ERROR to "Не указан идентификатор модели"))
         val requestedAt = inputData.getLong(KEY_REQUESTED_AT, System.currentTimeMillis())
-        val model = ModelCatalog.find(modelId)
-            ?: return Result.failure(workDataOf(KEY_ERROR to "Неизвестная модель: $modelId", KEY_REQUESTED_AT to requestedAt))
+        val model = try {
+            ModelManifestRepository.findDownloadable(applicationContext, modelId)
+        } catch (error: Exception) {
+            return Result.failure(
+                workDataOf(
+                    KEY_ERROR to "Не удалось прочитать доверенный каталог моделей: ${error.localizedMessage ?: error.javaClass.simpleName}",
+                    KEY_REQUESTED_AT to requestedAt
+                )
+            )
+        } ?: return Result.failure(
+            workDataOf(
+                KEY_ERROR to "Модель '$modelId' отсутствует в каталоге или ещё не разрешена для загрузки",
+                KEY_REQUESTED_AT to requestedAt
+            )
+        )
 
         return try {
             setForeground(createForegroundInfo(0))

@@ -4,7 +4,11 @@ import android.content.Context
 import java.io.File
 
 enum class ModelTask {
-    SUPER_RESOLUTION
+    SUPER_RESOLUTION,
+    INPAINTING,
+    COLORIZATION,
+    FACE_RESTORATION,
+    FACE_ANIMATION
 }
 
 data class ModelTensorSpec(
@@ -70,10 +74,11 @@ data class ModelDefinition(
 }
 
 /**
- * Trusted, APK-pinned metadata for downloadable ONNX artifacts.
+ * Compatibility facade for the model currently wired to the inference UI.
  *
- * Model binaries are never bundled in the APK. The checksum, URL revision,
- * licence and tensor contract are reviewed with every catalog update.
+ * Download authorization and model metadata are resolved from the APK-pinned
+ * JSON manifest by ModelManifestRepository. These constants remain here because
+ * the existing image processor and UI use the stable Real-ESRGAN contract.
  */
 object ModelCatalog {
     const val FILE_NAME = "realesrgan-x4plus.onnx"
@@ -94,7 +99,8 @@ object ModelCatalog {
         revision = "107475e49b7d46412cc966481efccc3500955801",
         downloadUrls = listOf(DOWNLOAD_URL, MIRROR_URL),
         sha256 = SHA256,
-        maxBytes = 256L * 1024L * 1024L,
+        // The published artifact is ~63.95 MB; leave headroom without permitting a 256 MB response.
+        maxBytes = 96L * 1024L * 1024L,
         task = ModelTask.SUPER_RESOLUTION,
         licenseSpdx = "BSD-3-Clause",
         licenseUrl = "https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE",

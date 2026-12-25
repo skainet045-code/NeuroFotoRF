@@ -1,7 +1,9 @@
 package com.neurofotorf.model
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ModelCatalogTest {
@@ -44,5 +46,42 @@ class ModelCatalogTest {
     @Test
     fun onlyRuntimeVerifiedModelIsInActiveCatalog() {
         assertEquals(listOf(ModelCatalog.REAL_ESRGAN_X4PLUS), ModelCatalog.models)
+    }
+
+    @Test
+    fun apkManifestActiveEntryMatchesLegacyRuntimeContract() {
+        val candidates = listOf(
+            File("src/main/assets/models-manifest.json"),
+            File("app/src/main/assets/models-manifest.json"),
+            File("../app/src/main/assets/models-manifest.json")
+        )
+        val manifestFile = candidates.firstOrNull { it.isFile }
+            ?: error("Could not locate app/src/main/assets/models-manifest.json from test working directory")
+        val manifest = ModelManifestParser.parse(manifestFile.readText())
+        val activeDefinitions = manifest.models
+            .filter { it.downloadable && it.status == ManifestModelStatus.ACTIVE }
+            .map { it.toDownloadDefinition() }
+
+        assertEquals(listOf(ModelCatalog.REAL_ESRGAN_X4PLUS), activeDefinitions)
+        assertEquals(1, manifest.models.count { it.downloadable })
+        assertTrue(manifest.models.any { it.id == "liveportrait-pipeline" && !it.downloadable })
+
+        val activeEntry = manifest.models.single { it.id == "realesrgan-x4plus" }
+        assertEquals("Yandex Object Storage", activeEntry.mirrors.primary?.provider)
+        assertNull(activeEntry.mirrors.primary?.url)
+        assertTrue(activeEntry.mirrors.primary?.requiresConfiguration == true)
+        assertEquals(
+            listOf(
+                "https://huggingface.co/skillsafe-ai/realesrgan-x4plus/resolve/107475e49b7d46412cc966481efccc3500955801/model.onnx",
+                "https://models.skillsafe.ai/realesrgan-x4plus@v0.2.5.0/model.onnx"
+            ),
+            activeEntry.usableDownloadUrls()
+        )
+        assertTrue(activeEntry.mirrors.fallbacks.any {
+            it.provider == "GitHub Releases" && it.url == null && it.requiresConfiguration
+        })
+        assertTrue(activeEntry.mirrors.fallbacks.any {
+            it.provider == "GitFlic Releases" && it.url == null && it.requiresConfiguration
+        })
     }
 }
