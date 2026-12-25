@@ -45,8 +45,9 @@
 - Input: input, float32 [1, 3, H, W], RGB NCHW, динамические H/W, 0..1.
 - Output: output, float32 [1, 3, 4H, 4W], RGB NCHW, clamp 0..1.
 - Weights licence: BSD-3-Clause; сохранять attribution и license notice.
-- Текущий pinned artifact/source: https://huggingface.co/skillsafe-ai/realesrgan-x4plus
-- В active ModelCatalog добавлена только эта модель, потому что её контракт и smoke-test уже встроены в существующий Android path. На сегодня закреплён только один byte-verified source URL; менеджер умеет список зеркал, но второе зеркало не добавляется, пока идентичность файла не подтверждена тем же SHA.
+- Primary artifact: https://huggingface.co/skillsafe-ai/realesrgan-x4plus/resolve/107475e49b7d46412cc966481efccc3500955801/model.onnx
+- Secondary immutable mirror: https://models.skillsafe.ai/realesrgan-x4plus@v0.2.5.0/model.onnx. The provider catalogue lists the same SHA-256 as the Hugging Face artifact and says Range requests are supported. Live download from this host was not tested in this environment; device-side full SHA-256 verification remains mandatory.
+- В active ModelCatalog добавлена только эта модель, потому что её контракт и smoke-test уже встроены в существующий Android path. В каталоге закреплены оба HTTPS-источника; менеджер использует отдельный partial/resume-файл на каждый URL и не объединяет их байты.
 
 ## Shortlist на будущие этапы (не active)
 
