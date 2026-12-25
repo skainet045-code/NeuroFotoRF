@@ -62,9 +62,9 @@ object LaMaInpainting {
                         val pixels = IntArray(INPUT_SIZE * INPUT_SIZE)
                         val plane = INPUT_SIZE * INPUT_SIZE
                         for (index in pixels.indices) {
-                            val red = values.get(index).roundToInt().coerceIn(0, 255)
-                            val green = values.get(plane + index).roundToInt().coerceIn(0, 255)
-                            val blue = values.get(2 * plane + index).roundToInt().coerceIn(0, 255)
+                            val red = safeChannel(values.get(index))
+                            val green = safeChannel(values.get(plane + index))
+                            val blue = safeChannel(values.get(2 * plane + index))
                             pixels[index] = Color.rgb(red, green, blue)
                         }
                         pixels
@@ -147,6 +147,9 @@ object LaMaInpainting {
         }
         return Color.rgb(channel(16), channel(8), channel(0))
     }
+
+    private fun safeChannel(value: Float): Int =
+        if (value.isFinite()) value.roundToInt().coerceIn(0, 255) else 0
 
     private fun mix(original: Int, generated: Int, alpha: Float): Int =
         (original * (1f - alpha) + generated * alpha).roundToInt().coerceIn(0, 255)
