@@ -46,7 +46,7 @@ class PhotoEnhancementWorker(
         // Keep recent results available to WorkManager/UI, but prevent unbounded
         // private-storage growth from old processed photos.
         ResultFileRetention.prune(outputDirectory)
-        val maskPath = inputData.getString(KEY_MASK_FILE)
+        val maskPath = inputData.getString(KEY_MASK_FILE)?.takeIf { it.isNotBlank() }
         val maskFile = maskPath?.let(::File)
         val outputFile = File(outputDirectory, "$id.jpg")
         val sourceArchive = File(outputDirectory, "$id-original.jpg")
@@ -150,7 +150,7 @@ class PhotoEnhancementWorker(
                 // with runBlocking for every tile.
                 if (percent != lastProgressPercent) {
                     setProgress(workDataOf(
-                        KEY_PROGRESS to fraction,
+                        KEY_PROGRESS to overallFraction,
                         KEY_INPUT_FILE to inputFile.absolutePath,
                         KEY_REQUESTED_AT to requestedAt
                     ))
@@ -197,6 +197,7 @@ class PhotoEnhancementWorker(
                     KEY_INPUT_FILE to sourceArchive.absolutePath,
                     KEY_OUTPUT_FILE to outputFile.absolutePath,
                     KEY_USED_AI to (inference != null),
+                    KEY_USED_INPAINTING to usedInpainting,
                     KEY_MODEL_WARNING to modelWarning.orEmpty(),
                     KEY_REQUESTED_AT to requestedAt
                 )
