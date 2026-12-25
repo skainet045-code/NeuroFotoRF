@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import java.io.File
 import java.io.FileOutputStream
+import java.io.EOFException
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -195,11 +196,20 @@ class ModelDownloadManager(
                 "Model server returned HTTP $status"
             }
 
-            val mode = resolveDownloadResponseMode(
-                statusCode = status,
-                requestedOffset = offset,
-                contentRangeHeader = connection.getHeaderField("Content-Range")
-            )
+            val mode = try {
+                resolveDownloadResponseMode(
+                    statusCode = status,
+                    requestedOffset = offset,
+                    contentRangeHeader = connection.getHeaderField("Content-Range")
+                )
+            } catch (error: IllegalArgumentException) {
+                if (status == HttpURLConnection.HTTP_PARTIAL) {
+                    check(part.delete() || !part.exists()) { "Could not discard an invalid partial model file" }
+                    resume.delete()
+                    throw IOException("Model server returned an invalid byte range; retrying from zero", error)
+                }
+                throw error
+            }
             if (mode == DownloadResponseMode.RESTART) {
                 // The server ignored Range or If-Range. Never append a full body
                 // to the old prefix.
@@ -209,8 +219,10 @@ class ModelDownloadManager(
             } else if (offset > 0L && previousValidator != null) {
                 val returnedValidator = connection.getHeaderField("ETag")
                     ?: connection.getHeaderField("Last-Modified")
-                require(returnedValidator == null || returnedValidator == previousValidator) {
-                    "Model mirror changed while a partial download was being resumed"
+                if (returnedValidator != null && returnedValidator != previousValidator) {
+                    check(part.delete() || !part.exists()) { "Could not discard a partial model from an old revision" }
+                    resume.delete()
+                    throw IOException("Model mirror changed; restarting the download from zero")
                 }
             }
 
@@ -290,13 +302,13 @@ class ModelDownloadManager(
             }
 
             if (remainingBytes >= 0L) {
-                require(copiedThisRequest == remainingBytes) {
-                    "Model download ended before the declared Content-Length"
+                if (copiedThisRequest != remainingBytes) {
+                    throw EOFException("Model download ended before the declared Content-Length")
                 }
             }
             if (totalBytes != null) {
-                require(part.length() == totalBytes) {
-                    "Downloaded model size does not match Content-Range"
+                if (part.length() != totalBytes) {
+                    throw EOFException("Model download is incomplete relative to Content-Range")
                 }
             }
             require(part.isFile && part.length() > 0L) { "Downloaded model file is empty" }
