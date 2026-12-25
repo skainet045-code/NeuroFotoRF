@@ -29,12 +29,16 @@ object DdColorModel {
     const val MODEL_ID = "ddcolor-paper-tiny-int8"
     const val INPUT_SIZE = 512
 
-    fun isInstalled(context: Context): Boolean = runCatching {
-        val definition = ModelManifestRepository.findDownloadable(context, MODEL_ID) ?: return false
-        val file = ModelCatalog.file(context, definition)
-        file.isFile && file.length() in 1L..definition.maxBytes &&
-            file.sha256().equals(definition.sha256, ignoreCase = true)
-    }.getOrDefault(false)
+    fun isInstalled(context: Context): Boolean {
+        val definition = runCatching {
+            ModelManifestRepository.findDownloadable(context, MODEL_ID)
+        }.getOrNull() ?: return false
+        return runCatching {
+            val file = ModelCatalog.file(context, definition)
+            file.isFile && file.length() in 1L..definition.maxBytes &&
+                file.sha256().equals(definition.sha256, ignoreCase = true)
+        }.getOrDefault(false)
+    }
 
     fun open(context: Context): OpenedDdColorSession {
         val definition = requireNotNull(
