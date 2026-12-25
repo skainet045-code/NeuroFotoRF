@@ -15,7 +15,11 @@ object FaceRestorationGeometry {
         contextScale: Float = 2.0f
     ): IntRect {
         require(imageWidth > 0 && imageHeight > 0)
-        require(faceBounds.right <= imageWidth && faceBounds.bottom <= imageHeight)
+        require(
+            faceBounds.left >= 0 && faceBounds.top >= 0 &&
+                faceBounds.right <= imageWidth && faceBounds.bottom <= imageHeight &&
+                faceBounds.right > faceBounds.left && faceBounds.bottom > faceBounds.top
+        ) { "Face bounds must be a non-empty rectangle inside the image" }
         require(contextScale >= 1f && contextScale.isFinite())
         val side = ceil(maxOf(faceBounds.width, faceBounds.height) * contextScale)
             .toInt().coerceAtLeast(maxOf(faceBounds.width, faceBounds.height))
@@ -45,7 +49,11 @@ object FaceRestorationGeometry {
         require(width > 0 && height > 0)
         require(sourceArgb.size.toLong() == width.toLong() * height)
         require(restoredArgb.size == sourceArgb.size)
-        require(faceBounds.right <= width && faceBounds.bottom <= height)
+        require(
+            faceBounds.left >= 0 && faceBounds.top >= 0 &&
+                faceBounds.right <= width && faceBounds.bottom <= height &&
+                faceBounds.right > faceBounds.left && faceBounds.bottom > faceBounds.top
+        ) { "Face bounds must be a non-empty rectangle inside the crop" }
         require(featherRadius >= 0f && featherRadius.isFinite())
         if (featherRadius == 0f) {
             return sourceArgb.copyOf().also { out ->
