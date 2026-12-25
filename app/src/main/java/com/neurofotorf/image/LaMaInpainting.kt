@@ -4,9 +4,13 @@ import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.roundToInt
 
 /** Runs one fixed-size LaMa crop and composites generated pixels only through the brush mask. */
 object LaMaInpainting {
@@ -18,23 +22,27 @@ object LaMaInpainting {
         }
         val width = source.width
         val height = source.height
-        val maskPixels = IntArray(Math.multiplyExact(width, height))
-        mask.getPixels(maskPixels, 0, width, 0, 0, width, height)
-        val maskBytes = ByteArray(maskPixels.size) { index ->
-            (Color.alpha(maskPixels[index])).toByte()
-        }
-        val bounds = InpaintingGeometry.maskBounds(maskBytes, width, height)
+        val bounds = findMaskBounds(mask)
             ?: throw IllegalArgumentException("Нарисуйте кистью область для восстановления")
         val crop = InpaintingGeometry.contextCrop(bounds, width, height)
-        val sourceCrop = Bitmap.createBitmap(source, crop.left, crop.top, crop.width, crop.height)
-        val maskCrop = Bitmap.createBitmap(mask, crop.left, crop.top, crop.width, crop.height)
-        val inputImage = Bitmap.createScaledBitmap(sourceCrop, INPUT_SIZE, INPUT_SIZE, true)
-        val inputMask = Bitmap.createScaledBitmap(maskCrop, INPUT_SIZE, INPUT_SIZE, false)
+        val sourceRect = Rect(crop.left, crop.top, crop.right, crop.bottom)
+        val targetRect = Rect(0, 0, INPUT_SIZE, INPUT_SIZE)
+        val inputImage = Bitmap.createBitmap(INPUT_SIZE, INPUT_SIZE, Bitmap.Config.ARGB_8888)
+        val inputMask = Bitmap.createBitmap(INPUT_SIZE, INPUT_SIZE, Bitmap.Config.ARGB_8888)
         try {
+            Canvas(inputImage).drawBitmap(
+                source, sourceRect, targetRect,
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            )
+            Canvas(inputMask).drawBitmap(
+                mask, sourceRect, targetRect,
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            )
             val imagePixels = IntArray(INPUT_SIZE * INPUT_SIZE)
-            val maskScaledPixels = IntArray(INPUT_SIZE * INPUT_SIZE)
+            val maskPixels = IntArray(INPUT_SIZE * INPUT_SIZE)
             inputImage.getPixels(imagePixels, 0, INPUT_SIZE, 0, 0, INPUT_SIZE, INPUT_SIZE)
-            inputMask.getPixels(maskScaledPixels, 0, INPUT_SIZE, 0, 0, INPUT_SIZE, INPUT_SIZE)
+            inputMask.getPixels(maskPixels, 0, INPUT_SIZE, 0, 0, INPUT_SIZE, INPUT_SIZE)
+
             val imageBuffer = ByteBuffer.allocateDirect(INPUT_SIZE * INPUT_SIZE * 3 * 4)
                 .order(ByteOrder.nativeOrder()).asFloatBuffer()
             val maskBuffer = ByteBuffer.allocateDirect(INPUT_SIZE * INPUT_SIZE * 4)
@@ -49,15 +57,19 @@ object LaMaInpainting {
                     imageBuffer.put(component / 255f)
                 }
             }
-            for (pixel in maskScaledPixels) maskBuffer.put(Color.alpha(pixel) / 255f)
+            for (pixel in maskPixels) {
+                maskBuffer.put(if (Color.alpha(pixel) > 127) 1f else 0f)
+            }
             imageBuffer.rewind()
             maskBuffer.rewind()
 
-            val outputPixels = OnnxTensor.createTensor(
-                OrtEnvironment.getEnvironment(), imageBuffer, longArrayOf(1, 3, INPUT_SIZE.toLong(), INPUT_SIZE.toLong())
+            val generatedPixels = OnnxTensor.createTensor(
+                OrtEnvironment.getEnvironment(), imageBuffer,
+                longArrayOf(1, 3, INPUT_SIZE.toLong(), INPUT_SIZE.toLong())
             ).use { imageTensor ->
                 OnnxTensor.createTensor(
-                    OrtEnvironment.getEnvironment(), maskBuffer, longArrayOf(1, 1, INPUT_SIZE.toLong(), INPUT_SIZE.toLong())
+                    OrtEnvironment.getEnvironment(), maskBuffer,
+                    longArrayOf(1, 1, INPUT_SIZE.toLong(), INPUT_SIZE.toLong())
                 ).use { maskTensor ->
                     session.run(mapOf("image" to imageTensor, "mask" to maskTensor)).use { result ->
                         val tensor = result.get("output").orElseThrow {
@@ -67,9 +79,9 @@ object LaMaInpainting {
                         val pixels = IntArray(INPUT_SIZE * INPUT_SIZE)
                         val plane = INPUT_SIZE * INPUT_SIZE
                         for (index in pixels.indices) {
-                            val red = values.get(index).toInt().coerceIn(0, 255)
-                            val green = values.get(plane + index).toInt().coerceIn(0, 255)
-                            val blue = values.get(2 * plane + index).toInt().coerceIn(0, 255)
+                            val red = values.get(index).roundToInt().coerceIn(0, 255)
+                            val green = values.get(plane + index).roundToInt().coerceIn(0, 255)
+                            val blue = values.get(2 * plane + index).roundToInt().coerceIn(0, 255)
                             pixels[index] = Color.rgb(red, green, blue)
                         }
                         pixels
@@ -77,38 +89,63 @@ object LaMaInpainting {
                 }
             }
 
-            val generated = Bitmap.createBitmap(outputPixels, INPUT_SIZE, INPUT_SIZE, Bitmap.Config.ARGB_8888)
-            val scaledGenerated = Bitmap.createScaledBitmap(generated, crop.width, crop.height, true)
+            // Keep memory bounded: composite one source row at a time instead of
+            // allocating crop-sized copies and three full-frame IntArrays.
             val output = source.copy(Bitmap.Config.ARGB_8888, true)
-            val originalCropPixels = IntArray(crop.width * crop.height)
-            val generatedCropPixels = IntArray(crop.width * crop.height)
-            val maskCropPixels = IntArray(crop.width * crop.height)
-            sourceCrop.getPixels(originalCropPixels, 0, crop.width, 0, 0, crop.width, crop.height)
-            scaledGenerated.getPixels(generatedCropPixels, 0, crop.width, 0, 0, crop.width, crop.height)
-            maskCrop.getPixels(maskCropPixels, 0, crop.width, 0, 0, crop.width, crop.height)
-            for (index in originalCropPixels.indices) {
-                val alpha = Color.alpha(maskCropPixels[index]) / 255f
-                if (alpha <= 0f) continue
-                val original = originalCropPixels[index]
-                val fill = generatedCropPixels[index]
-                originalCropPixels[index] = Color.rgb(
-                    mix(Color.red(original), Color.red(fill), alpha),
-                    mix(Color.green(original), Color.green(fill), alpha),
-                    mix(Color.blue(original), Color.blue(fill), alpha)
-                )
+            val sourceRow = IntArray(crop.width)
+            val maskRow = IntArray(crop.width)
+            val outputRow = IntArray(crop.width)
+            for (row in 0 until crop.height) {
+                val y = crop.top + row
+                source.getPixels(sourceRow, 0, crop.width, crop.left, y, crop.width, 1)
+                mask.getPixels(maskRow, 0, crop.width, crop.left, y, crop.width, 1)
+                val modelY = (((row + 0.5f) * INPUT_SIZE) / crop.height)
+                    .toInt().coerceIn(0, INPUT_SIZE - 1)
+                for (x in 0 until crop.width) {
+                    val alpha = Color.alpha(maskRow[x]) / 255f
+                    if (alpha <= 0f) {
+                        outputRow[x] = sourceRow[x]
+                        continue
+                    }
+                    val modelX = (((x + 0.5f) * INPUT_SIZE) / crop.width)
+                        .toInt().coerceIn(0, INPUT_SIZE - 1)
+                    val fill = generatedPixels[modelY * INPUT_SIZE + modelX]
+                    val original = sourceRow[x]
+                    outputRow[x] = Color.rgb(
+                        mix(Color.red(original), Color.red(fill), alpha),
+                        mix(Color.green(original), Color.green(fill), alpha),
+                        mix(Color.blue(original), Color.blue(fill), alpha)
+                    )
+                }
+                output.setPixels(outputRow, 0, crop.width, crop.left, y, crop.width, 1)
             }
-            output.setPixels(originalCropPixels, 0, crop.width, crop.left, crop.top, crop.width, crop.height)
-            generated.recycle()
-            if (scaledGenerated !== generated) scaledGenerated.recycle()
             return output
         } finally {
-            if (inputImage !== sourceCrop) inputImage.recycle()
-            if (inputMask !== maskCrop) inputMask.recycle()
-            sourceCrop.recycle()
-            maskCrop.recycle()
+            inputImage.recycle()
+            inputMask.recycle()
         }
     }
 
+    private fun findMaskBounds(mask: Bitmap): IntRect? {
+        val row = IntArray(mask.width)
+        var minX = mask.width
+        var minY = mask.height
+        var maxX = -1
+        var maxY = -1
+        for (y in 0 until mask.height) {
+            mask.getPixels(row, 0, mask.width, 0, y, mask.width, 1)
+            for (x in row.indices) {
+                if (Color.alpha(row[x]) > 0) {
+                    minX = minOf(minX, x)
+                    minY = minOf(minY, y)
+                    maxX = maxOf(maxX, x)
+                    maxY = maxOf(maxY, y)
+                }
+            }
+        }
+        return if (maxX < 0) null else IntRect(minX, minY, maxX + 1, maxY + 1)
+    }
+
     private fun mix(original: Int, generated: Int, alpha: Float): Int =
-        (original * (1f - alpha) + generated * alpha).toInt().coerceIn(0, 255)
+        (original * (1f - alpha) + generated * alpha).roundToInt().coerceIn(0, 255)
 }
