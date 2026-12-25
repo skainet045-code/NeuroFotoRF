@@ -795,7 +795,12 @@ private fun NeuroFotoScreen() {
                                     )
                                     maskFile = createdMaskFile
                                     withContext(Dispatchers.IO) {
-                                        val mask = createDamageMask(source.width, source.height, brushStrokes, suggestionMask)
+                                        val mask = createDamageMask(
+                                            bitmapWidth = source.width,
+                                            bitmapHeight = source.height,
+                                            strokes = brushStrokes,
+                                            suggestionMask = suggestionMask
+                                        )
                                         try {
                                             FileOutputStream(createdMaskFile).use { stream ->
                                                 check(mask.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
