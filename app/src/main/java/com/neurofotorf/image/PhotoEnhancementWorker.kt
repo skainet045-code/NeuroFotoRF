@@ -59,8 +59,10 @@ class PhotoEnhancementWorker(
         }
 
         setForeground(createForegroundInfo(0))
+        val processingStartedAt = System.currentTimeMillis()
         setProgress(workDataOf(
             KEY_PROGRESS to 0f,
+            KEY_STARTED_AT to processingStartedAt,
             KEY_INPUT_FILE to inputFile.absolutePath,
             KEY_REQUESTED_AT to requestedAt
         ))
@@ -210,6 +212,7 @@ class PhotoEnhancementWorker(
                     val completedTiles = (fraction * tileCount).toInt().coerceIn(0, tileCount)
                     setProgress(workDataOf(
                         KEY_PROGRESS to overallFraction,
+                        KEY_STARTED_AT to processingStartedAt,
                         KEY_TILES_COMPLETED to completedTiles,
                         KEY_TILES_TOTAL to tileCount,
                         KEY_INPUT_FILE to inputFile.absolutePath,
@@ -356,6 +359,7 @@ class PhotoEnhancementWorker(
         const val KEY_MODE = "enhancement_mode"
         const val KEY_REQUESTED_AT = "requested_at"
         const val KEY_PROGRESS = "progress"
+        const val KEY_STARTED_AT = "started_at"
         const val KEY_TILES_COMPLETED = "tiles_completed"
         const val KEY_TILES_TOTAL = "tiles_total"
         const val KEY_OUTPUT_FILE = "output_file"
