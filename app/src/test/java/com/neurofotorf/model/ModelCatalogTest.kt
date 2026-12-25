@@ -45,7 +45,6 @@ class ModelCatalogTest {
     fun onlyRuntimeVerifiedModelIsInActiveCatalog() {
         assertEquals(listOf(ModelCatalog.REAL_ESRGAN_X4PLUS, ModelCatalog.LAMA_INPAINTING), ModelCatalog.models)
     }
-}
 
     @Test
     fun lamaHasPinnedApacheArtifactAndFixedTensorContract() {
@@ -63,3 +62,4 @@ class ModelCatalogTest {
         assertEquals(0f, model.outputTensors.single().minimumValue)
         assertEquals(255f, model.outputTensors.single().maximumValue)
     }
+}
