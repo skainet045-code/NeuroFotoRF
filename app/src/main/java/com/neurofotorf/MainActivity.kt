@@ -110,6 +110,13 @@ private fun NeuroFotoScreen() {
                 progress = 1f
                 if (handledTerminalWorkId != info.id) {
                     handledTerminalWorkId = info.id
+                    val inputPath = info.outputData.getString(PhotoEnhancementWorker.KEY_INPUT_FILE)
+                    if (original == null && inputPath != null) {
+                        val restoredOriginal = withContext(Dispatchers.IO) {
+                            BitmapFactory.decodeFile(inputPath)
+                        }
+                        if (restoredOriginal != null) original = restoredOriginal
+                    }
                     val outputPath = info.outputData.getString(PhotoEnhancementWorker.KEY_OUTPUT_FILE)
                     val processed = outputPath?.let {
                         withContext(Dispatchers.IO) { BitmapFactory.decodeFile(it) }
