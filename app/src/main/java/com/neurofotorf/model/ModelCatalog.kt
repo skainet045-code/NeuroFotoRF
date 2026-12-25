@@ -82,7 +82,6 @@ object ModelCatalog {
         downloadUrls = listOf(DOWNLOAD_URL),
         sha256 = SHA256,
         maxBytes = 256L * 1024L * 1024L,
-        expectedSizeBytes = 64L * 1024L * 1024L,
         task = ModelTask.SUPER_RESOLUTION,
         licenseSpdx = "BSD-3-Clause",
         licenseUrl = "https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE",
