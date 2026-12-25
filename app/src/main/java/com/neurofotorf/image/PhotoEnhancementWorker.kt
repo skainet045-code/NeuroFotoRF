@@ -80,11 +80,17 @@ class PhotoEnhancementWorker(
                 memoryClassMb >= 384 -> 192
                 else -> 128
             }
-            val processor = if (inference != null) {
-                TiledOnnxProcessor(inference = inference, tileSize = tileSize, overlap = 8)
-            } else {
-                TiledOnnxProcessor()
-            }
+            // The final ARGB_8888 bitmap alone needs 4 bytes per pixel.
+            // Scale its pixel budget with the app heap class so 4x inference
+            // does not turn into a 96 MB output allocation on modest phones.
+            val maxOutputPixels = (memoryClassMb.toLong() * 25_000L)
+                .coerceIn(4_000_000L, 16_000_000L)
+            val processor = TiledOnnxProcessor(
+                inference = inference,
+                tileSize = tileSize,
+                overlap = 8,
+                maxOutputPixels = maxOutputPixels
+            )
 
             var lastProgressPercent = -1
             var lastNotificationPercent = -5
