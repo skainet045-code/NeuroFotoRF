@@ -28,13 +28,12 @@ import com.neurofotorf.image.EnhancementMode
 import com.neurofotorf.image.PhotoDecoder
 import com.neurofotorf.image.PhotoEnhancementWorker
 import com.neurofotorf.model.ModelCatalog
-import com.neurofotorf.model.ModelDownloader
+import com.neurofotorf.model.ModelDownloadWorker
 import com.neurofotorf.model.RealEsrganModel
 import com.neurofotorf.storage.PhotoStore
 import com.neurofotorf.ui.BeforeAfterSlider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.collect
 import androidx.compose.runtime.livedata.observeAsState
 import kotlinx.coroutines.launch
 import java.io.File
@@ -112,6 +111,96 @@ private fun NeuroFotoScreen() {
     val workInfos by WorkManager.getInstance(context)
         .getWorkInfosForUniqueWorkLiveData(PhotoEnhancementWorker.UNIQUE_WORK_NAME)
         .observeAsState(emptyList())
+
+    val modelWorkName = remember {
+        ModelDownloadWorker.uniqueWorkName(ModelCatalog.REAL_ESRGAN_X4PLUS.id)
+    }
+    val modelDownloadInfos by WorkManager.getInstance(context)
+        .getWorkInfosForUniqueWorkLiveData(modelWorkName)
+        .observeAsState(emptyList())
+    var handledModelDownloadWorkId by remember { mutableStateOf<UUID?>(null) }
+
+    LaunchedEffect(modelDownloadInfos) {
+        val info = modelDownloadInfos.firstOrNull {
+            it.state == androidx.work.WorkInfo.State.RUNNING ||
+                it.state == androidx.work.WorkInfo.State.ENQUEUED ||
+                it.state == androidx.work.WorkInfo.State.BLOCKED
+        } ?: modelDownloadInfos.maxByOrNull {
+            maxOf(
+                it.outputData.getLong(ModelDownloadWorker.KEY_REQUESTED_AT, 0L),
+                it.progress.getLong(ModelDownloadWorker.KEY_REQUESTED_AT, 0L)
+            )
+        } ?: return@LaunchedEffect
+
+        when (info.state) {
+            androidx.work.WorkInfo.State.ENQUEUED,
+            androidx.work.WorkInfo.State.BLOCKED,
+            androidx.work.WorkInfo.State.RUNNING -> {
+                modelBusy = true
+                modelProgress = info.progress.getFloat(ModelDownloadWorker.KEY_PROGRESS, -1f)
+                val downloaded = info.progress.getLong(
+                    ModelDownloadWorker.KEY_DOWNLOADED_BYTES, 0L
+                )
+                val total = info.progress.getLong(
+                    ModelDownloadWorker.KEY_TOTAL_BYTES, -1L
+                )
+                modelMessage = if (downloaded > 0L && total > 0L) {
+                    "Загружено %.1f из %.1f МБ. Файл хранится только на устройстве.".format(
+                        downloaded / (1024f * 1024f),
+                        total / (1024f * 1024f)
+                    )
+                } else {
+                    "Загрузка модели выполняется в фоне. Её можно отменить."
+                }
+            }
+            androidx.work.WorkInfo.State.SUCCEEDED -> {
+                modelBusy = false
+                if (handledModelDownloadWorkId != info.id) {
+                    handledModelDownloadWorkId = info.id
+                    modelChecking = true
+                    modelMessage = "Проверяем ONNX-модель и тестовый запуск…"
+                    try {
+                        withContext(Dispatchers.IO) {
+                            val verified = RealEsrganModel.open(context)
+                            try {
+                                // Opening performs the metadata validation and a small
+                                // inference smoke test. Do not keep a session in the UI.
+                            } finally {
+                                verified.close()
+                            }
+                        }
+                        modelAvailable = true
+                        modelProgress = 1f
+                        modelMessage = "Real-ESRGAN x4 загружена, SHA-256 и ONNX smoke test проверены."
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        modelAvailable = false
+                        modelMessage = "Модель скачана, но не прошла проверку: ${error.localizedMessage ?: error.javaClass.simpleName}"
+                    } finally {
+                        modelChecking = false
+                    }
+                }
+            }
+            androidx.work.WorkInfo.State.FAILED -> {
+                modelBusy = false
+                if (handledModelDownloadWorkId != info.id) {
+                    handledModelDownloadWorkId = info.id
+                    modelAvailable = false
+                    modelMessage = "Ошибка загрузки модели: " +
+                        (info.outputData.getString(ModelDownloadWorker.KEY_ERROR)
+                            ?: "неизвестная ошибка")
+                }
+            }
+            androidx.work.WorkInfo.State.CANCELLED -> {
+                modelBusy = false
+                if (handledModelDownloadWorkId != info.id) {
+                    handledModelDownloadWorkId = info.id
+                    modelMessage = "Загрузка отменена. Проверенная часть файла сохранена для продолжения."
+                }
+            }
+        }
+    }
 
     LaunchedEffect(workInfos) {
         val info = workInfos.firstOrNull {
@@ -412,33 +501,22 @@ private fun NeuroFotoScreen() {
                         style = MaterialTheme.typography.bodySmall
                     )
                     Button(
-                        enabled = !busy && !modelBusy && !modelChecking && !modelAvailable,
+                        enabled = !busy && !modelChecking && (modelBusy || !modelAvailable),
                         onClick = {
-                            modelBusy = true
-                            modelProgress = 0f
-                            modelMessage = "Загружаем и проверяем файл модели…"
-                            scope.launch {
-                                try {
-                                    ModelDownloader(context).download(
-                                        ModelCatalog.DOWNLOAD_URL,
-                                        ModelCatalog.FILE_NAME,
-                                        ModelCatalog.SHA256
-                                    ).collect { fraction ->
-                                        modelProgress = fraction
-                                    }
-                                    withContext(Dispatchers.IO) {
-                                        val verified = RealEsrganModel.open(context)
-                                        verified.close()
-                                    }
-                                    modelAvailable = true
-                                    modelMessage = "Real-ESRGAN x4 сохранена и проверена. Все режимы используют нейросетевое увеличение."
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (error: Exception) {
-                                    modelMessage = "Не удалось подключить модель: ${error.message}"
-                                } finally {
-                                    modelBusy = false
-                                }
+                            if (modelBusy) {
+                                WorkManager.getInstance(context).cancelUniqueWork(modelWorkName)
+                                modelMessage = "Отменяем загрузку…"
+                            } else {
+                                modelBusy = true
+                                modelProgress = -1f
+                                modelMessage = "Ставим загрузку в очередь…"
+                                WorkManager.getInstance(context).enqueueUniqueWork(
+                                    modelWorkName,
+                                    ExistingWorkPolicy.KEEP,
+                                    ModelDownloadWorker.createRequest(
+                                        ModelCatalog.REAL_ESRGAN_X4PLUS.id
+                                    )
+                                )
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -446,17 +524,21 @@ private fun NeuroFotoScreen() {
                         Text(
                             when {
                                 modelChecking -> "Проверяем AI-модель…"
-                                modelBusy -> "Подключаем модель…"
+                                modelBusy -> "Отменить загрузку"
                                 modelAvailable -> "AI-модель подключена"
                                 else -> "Скачать AI-модель · ~64 МБ"
                             }
                         )
                     }
-                    if (modelBusy && modelProgress > 0f) {
-                        LinearProgressIndicator(
-                            progress = { modelProgress },
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                    if (modelBusy) {
+                        if (modelProgress in 0.001f..1f) {
+                            LinearProgressIndicator(
+                                progress = { modelProgress },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
                     }
                     Text(
                         modelMessage,
