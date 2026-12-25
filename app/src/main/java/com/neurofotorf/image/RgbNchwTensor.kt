@@ -3,7 +3,7 @@ package com.neurofotorf.image
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
-kotlin.math.roundToInt
+import kotlin.math.roundToInt
 
 /** Converts Android ARGB pixels to and from the Real-ESRGAN planar RGB NCHW tensor contract. */
 internal object RgbNchwTensor {
