@@ -41,4 +41,12 @@ class FaceRestorationTensorTest {
             FaceRestorationTensor.encodeInput(intArrayOf(0), 2, 1)
         }
     }
+
+    @Test fun rejectsNonFiniteModelOutput() {
+        val buffer = ByteBuffer.allocateDirect(12).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        buffer.put(floatArrayOf(Float.NaN, 0f, 0f)).flip()
+        assertThrows(IllegalArgumentException::class.java) {
+            FaceRestorationTensor.decodeOutput(buffer, 1, 1)
+        }
+    }
 }
