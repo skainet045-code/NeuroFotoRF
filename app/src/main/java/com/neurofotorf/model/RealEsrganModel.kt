@@ -14,6 +14,13 @@ import java.security.MessageDigest
 
 /** Opens and validates the pinned Real-ESRGAN model using sequential mobile EP fallback. */
 object RealEsrganModel {
+    /** Verifies the installed artifact against the checksum pinned in the APK. */
+    fun isInstalled(context: Context): Boolean = runCatching {
+        val file = ModelCatalog.file(context)
+        file.isFile && file.length() in 1L..ModelCatalog.REAL_ESRGAN_X4PLUS.maxBytes &&
+            file.sha256().equals(ModelCatalog.SHA256, ignoreCase = true)
+    }.getOrDefault(false)
+
     fun open(context: Context): OnnxTileInference {
         val modelFile = ModelCatalog.file(context)
         check(modelFile.isFile && modelFile.length() > 0L) {
