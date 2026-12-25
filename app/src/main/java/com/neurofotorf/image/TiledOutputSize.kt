@@ -15,6 +15,11 @@ data class TiledOutputDimensions(
  * and only resized when they are composited onto the final bitmap.
  */
 object TiledOutputSize {
+    /** Conservative ARGB_8888 output budget based on the app's Dalvik heap class. */
+    fun maxOutputPixelsForMemoryClass(memoryClassMb: Int): Long =
+        (memoryClassMb.coerceAtLeast(0).toLong() * 25_000L)
+            .coerceIn(4_000_000L, 16_000_000L)
+
     fun calculate(
         sourceWidth: Int,
         sourceHeight: Int,
