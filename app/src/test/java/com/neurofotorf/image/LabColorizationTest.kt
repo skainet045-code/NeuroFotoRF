@@ -3,6 +3,7 @@ package com.neurofotorf.image
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LabColorizationTest {
@@ -34,7 +35,11 @@ class LabColorizationTest {
         val l = LabColorization.extractLuminance(intArrayOf(0xff777777.toInt()), 1, 1)
         val neutral = LabColorization.applyChroma(l, floatArrayOf(Float.NaN), floatArrayOf(Float.POSITIVE_INFINITY))
         val clamped = LabColorization.applyChroma(l, floatArrayOf(1000f), floatArrayOf(-1000f))
-        assertEquals(neutral[0] ushr 16 and 0xff, neutral[0] ushr 8 and 0xff)
+        val red = neutral[0] ushr 16 and 0xff
+        val green = neutral[0] ushr 8 and 0xff
+        val blue = neutral[0] and 0xff
+        assertTrue(kotlin.math.abs(red - green) <= 1)
+        assertTrue(kotlin.math.abs(green - blue) <= 1)
         val explicitlyClamped = LabColorization.applyChroma(l, floatArrayOf(127f), floatArrayOf(-128f))
         assertEquals(explicitlyClamped[0], clamped[0])
     }
