@@ -110,7 +110,15 @@ class ModelDownloader(
                 requestMethod = "GET"
                 instanceFollowRedirects = false
             }
-            val status = current.responseCode
+            // A failed TLS handshake, timeout or malformed response can throw
+            // before this connection is returned to the caller. Disconnect it
+            // here so failed redirect attempts do not retain sockets.
+            val status = try {
+                current.responseCode
+            } catch (error: Throwable) {
+                current.disconnect()
+                throw error
+            }
             if (status in REDIRECT_CODES) {
                 val location = current.getHeaderField("Location")
                 current.disconnect()
