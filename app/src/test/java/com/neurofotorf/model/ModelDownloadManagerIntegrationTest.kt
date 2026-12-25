@@ -36,7 +36,7 @@ class ModelDownloadManagerIntegrationTest {
             )
         )
 
-        val progress = ModelDownloadManager.forTesting(directory) { connection }
+        val progress = ModelDownloadManager.forTesting(directory, connectionFactory = { connection })
             .download(model)
             .toList()
         val installed = File(directory, model.fileName)
@@ -65,7 +65,7 @@ class ModelDownloadManagerIntegrationTest {
             )
         )
 
-        ModelDownloadManager.forTesting(directory) { connection }.download(model).toList()
+        ModelDownloadManager.forTesting(directory, connectionFactory = { connection }).download(model).toList()
 
         assertEquals("bytes=5-", connection.requestProperties["Range"])
         assertEquals("\"revision-1\"", connection.requestProperties["If-Range"])
@@ -85,7 +85,7 @@ class ModelDownloadManagerIntegrationTest {
             headers = mapOf("Content-Length" to bytes.size.toString())
         )
 
-        ModelDownloadManager.forTesting(directory) { connection }.download(model).toList()
+        ModelDownloadManager.forTesting(directory, connectionFactory = { connection }).download(model).toList()
 
         assertEquals("bytes=12-", connection.requestProperties["Range"])
         assertArrayEquals(bytes, File(directory, model.fileName).readBytes())
@@ -109,7 +109,7 @@ class ModelDownloadManagerIntegrationTest {
         )
 
         val error = runCatching {
-            ModelDownloadManager.forTesting(directory) { connection }.download(model).toList()
+            ModelDownloadManager.forTesting(directory, connectionFactory = { connection }).download(model).toList()
         }.exceptionOrNull()
 
         assertTrue(error is IOException)
@@ -134,7 +134,7 @@ class ModelDownloadManagerIntegrationTest {
         )
 
         val error = runCatching {
-            ModelDownloadManager.forTesting(directory) { connection }.download(model).toList()
+            ModelDownloadManager.forTesting(directory, connectionFactory = { connection }).download(model).toList()
         }.exceptionOrNull()
 
         assertTrue(error is IllegalStateException)
