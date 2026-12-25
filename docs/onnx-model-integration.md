@@ -1,45 +1,134 @@
-# ONNX model integration
+# ONNX-модели и загрузчик NeuroФото
 
-## Candidate: Real-ESRGAN x4plus
+## Общая архитектура
 
-The app's first general-photo super-resolution candidate is **Real-ESRGAN x4plus**
-(RRDBNet, 23 residual-in-residual dense blocks).
+Модели не хранятся в APK. APK содержит только статический доверенный каталог: ID модели, имя файла, закреплённые HTTPS URL, SHA-256, лимит размера, лицензионную информацию и контракты ONNX-тензоров.
 
-- Upstream implementation and model: https://github.com/xinntao/Real-ESRGAN
-- Upstream project license: BSD-3-Clause.
-- ONNX conversion/model card: https://huggingface.co/skillsafe-ai/realesrgan-x4plus
-- Model artifact: `model.onnx` (about 63.95 MB).
-- Download URL:
-  `https://huggingface.co/skillsafe-ai/realesrgan-x4plus/resolve/107475e49b7d46412cc966481efccc3500955801/model.onnx`
-- SHA-256 recorded by the model card:
-  `4851ec156207d271f5328605d0582eeb851e656227da8aca093ced9e60789291`
-- ONNX opset: 17.
-- Third-party license text is included at [licenses/REAL-ESRGAN-BSD-3-Clause.txt](../licenses/REAL-ESRGAN-BSD-3-Clause.txt).
-- Declared tensor contract: `input`, float32 `[1, 3, H, W]` →
-  `output`, float32 `[1, 3, H*4, W*4]`; dynamic spatial dimensions.
+После явного нажатия пользователя приложение создаёт уникальную WorkManager-задачу. `ModelDownloadWorker` выполняется как foreground CoroutineWorker, показывает уведомление, публикует прогресс и автоматически повторяет временные сетевые ошибки. UI наблюдает WorkInfo и восстанавливает состояние после пересоздания Activity/процесса.
 
-The ONNX model card reports CPU parity checks against its PyTorch reference
-for two non-square and square test inputs. It also describes the FP16 variant,
-but the FP32 artifact is preferred as the initial Android candidate.
+Транспортный `ModelDownloadManager` отвечает за:
+- HTTPS и HTTPS-only redirects (до 5 переходов);
+- HTTP Range/If-Range и точное подтверждение Content-Range перед докачкой;
+- отдельный .part и .resume для каждой модели/зеркала (части разных зеркал не объединяются);
+- лимит размера, проверку полного SHA-256 и проверку размера ответа, если сервер сообщил размер;
+- атомарную установку с резервным файлом и сохранением предыдущей модели при неудаче.
 
-## Integration status
+Путь для установленной модели: `filesDir/models/<fileName>`. Частичные файлы остаются в той же приватной папке. `cacheDir` для постоянных ONNX-весов не используется, потому что Android может очищать кэш.
 
-This is the pinned model used by the app's **optional, user-triggered download
-and activation flow**. The ONNX binary is not committed to this repository and
-is never downloaded automatically. The app verifies the SHA-256 before opening
-the session and checks tensor names, data types, rank and RGB channel count.
+### Поведение возобновляемой загрузки
 
-A real-device/model smoke test is still required: run a small input on Android,
-check the x4 output dimensions, compare a sample output with the reference
-implementation and measure peak memory/runtime on representative phones.
+| Ответ сервера | Действие |
+|---|---|
+| HTTP 206 + Content-Range, начинающийся ровно с запрошенного byte offset | Дописать ответ к .part того же зеркала |
+| HTTP 200 на запрос с Range | Удалить старый префикс и перезаписать .part целым файлом |
+| HTTP 206 с неверным/непарсящимся Content-Range | Отклонить ответ, не публиковать файл |
+| HTTP 416 при непустом partial | Удалить устаревший partial и повторить запрос без Range при следующей попытке |
+| HTTP 408/425/429/5xx или сетевой IOException | Попробовать следующее зеркало; WorkManager может повторить загрузку |
+| SHA-256 mismatch / неожиданный размер / прочая ошибка контракта | Не устанавливать файл; прежняя версия модели остаётся на месте |
 
-The app-side adapter currently uses RGB channel order, float values scaled to
-0..1, and clamps output values to 8-bit RGB. This preprocessing/output mapping
-must be checked against the exact published artifact during that smoke test.
+Для докачки sidecar-файл должен совпадать с ID модели, SHA-256 и точным URL зеркала. При отсутствии валидатора ETag/Last-Modified итоговая контрольная сумма всё равно обязательна. Каждый мегабайт периодически fsync-ится, а открытый поток синхронизируется и при отмене, чтобы сохранить подтверждённую часть. Любой переход на другое зеркало использует отдельный partial.
 
-The tiled compositor supports integer model scales, clips padded edge tiles,
-feathers tile overlaps at model resolution and caps the assembled output bitmap
-at 24 megapixels by resizing tiles during composition when necessary.
+Загрузка не стартует автоматически при запуске приложения: пользователь сам выбирает, когда загружать модель и расходовать сетевой трафик. После первого запуска WorkManager сам управляет завершением, повторами и докачкой.
 
-Do not describe the app as performing AI restoration until the model is loaded
-and the end-to-end inference path has been verified on Android.
+## Каталог моделей
+
+Состояние на 25 декабря 2026 года. Важное различие: модельная карточка с Apache/BSD для файлов не автоматически решает права на тренировочный датасет или сторонние включённые компоненты. Кандидаты ниже — исследовательский shortlist, а не статус коммерческого допуска. **В active ModelCatalog зарегистрирована только Real-ESRGAN x4plus.**
+
+### 1. Real-ESRGAN x4plus — active
+
+- Роль: универсальное увеличение разрешения x4; не является inpainting и не восстанавливает отсутствующие фрагменты.
+- ONNX artifact: около 63,95 MB; opset 17; RRDBNet, 23 блока.
+- Путь в каталоге: `realesrgan-x4plus.onnx`.
+- Публичный контракт:
+  - Input `input`: float32 `[1, 3, H, W]`, RGB, NCHW, динамические H/W, значения 0..1.
+  - Output `output`: float32 `[1, 3, 4H, 4W]`, RGB, NCHW, clamp в 0..1.
+- SHA-256: `4851ec156207d271f5328605d0582eeb851e656227da8aca093ced9e60789291`.
+- Лицензия весов: BSD-3-Clause; сохранить upstream notice и attribution.
+- Источники: [модельная карточка](https://huggingface.co/skillsafe-ai/realesrgan-x4plus), [upstream Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN).
+- Текущий pinned URL/SHA размещён в `ModelCatalog.REAL_ESRGAN_X4PLUS`. После установки приложение проверяет SHA, имена и типы тензоров, размерность, а затем делает небольшой inference smoke test и сразу закрывает сессию.
+
+### 2. Real-ESRGAN general x4v3 — кандидат для бюджетного профиля
+
+- Роль: общее увеличение x4 на основе SRVGGNetCompact.
+- ONNX FP32 около 4,64 MB; FP16 веса около 2,33 MB. У модельной карточки есть pinned SHA для обеих версий.
+- Input `input`: float32 `[1, 3, H, W]`, RGB, NCHW, 0..1.
+- Output `output`: float32 `[1, 3, 4H, 4W]`, RGB, NCHW, clamp 0..1.
+- BSD-3-Clause; weights основаны на официальном Real-ESRGAN release x4v3.
+- Источник: [skillsafe-ai/realesr-general-x4v3](https://huggingface.co/skillsafe-ai/realesr-general-x4v3).
+- Решение: не активировать в приложении до проверки совместимости с текущим Android ORT 1.20.0, замера качества/времени/памяти на реальных Android-устройствах. Встроенный текущий tiled compositor и модельный smoke test должны подтвердить scale 4.
+
+### 3. LaMa FP32 — кандидат для ручного inpainting, не лёгкая модель
+
+- Размер `lama_fp32.onnx`: около 208 MB. Вход фиксирован 512×512, кроме batch axis.
+- Inputs:
+  - `image`: float32 `[1, 3, 512, 512]`, RGB, значения 0..1 (исходные байты делить на 255).
+  - `mask`: float32 `[1, 1, 512, 512]`, 1 означает закрасить/восстановить, 0 означает сохранить.
+- Output:
+  - `output`: float32 `[1, 3, 512, 512]`, RGB уже в диапазоне 0..255; повторно умножать на 255 нельзя.
+- ONNX model/export заявлены Apache-2.0; обучение — Places2, для которого требуется атрибуция CC-BY-4.0.
+- Источник и контракт: [sapienkit/LaMa-ONNX](https://huggingface.co/sapienkit/LaMa-ONNX).
+- Ограничение: LaMa заполняет переданную пользователем маску; сама по себе модель не обнаруживает царапины/трещины. Нужно проверить поддержку Fourier/DFT graph nodes и память на Android ORT. С размером 208 MB эту модель нельзя называть лёгкой.
+
+### 4. DDColor-Tiny INT8 — кандидат для колоризации
+
+- Файл `ddcolor-paper-tiny-int8.onnx`: 56 619 279 bytes (~56,6 MB), weight-only per-channel INT8; I/O и вычисления остаются FP32.
+- Input `input`: float32 `[1, 3, 512, 512]`, RGB, 0..1. Перед подачей: resize до 512×512, grayscale как CIE Lab L, a=b=0, затем L-признак реплицировать в RGB.
+- Output `output`: float32 `[1, 2, 512, 512]`, два канала Lab a/b, примерно −128..127; resize a/b к оригиналу и соединить с исходной полноразмерной L перед обратным Lab→RGB.
+- Карточка заявляет Apache-2.0 для кода/весов, но training data — ImageNet с ограничениями non-commercial research/education. Правовой перенос ограничений датасета на веса не определён; не активировать для коммерческой публикации, пока не будет юридического заключения или коммерчески очищенного источника весов.
+- Источник: [momoapps/optimix-models](https://huggingface.co/momoapps/optimix-models), разделы I/O contracts и ImageNet training-data note.
+
+### 5. GFPGAN v1.4 INT8 — кандидат для лиц
+
+- Файл `gfpgan-v1.4-int8.onnx`: 85 567 123 bytes (~85,6 MB), weight-only INT8, FP32 I/O.
+- Input `input`: float32 `[1, 3, 512, 512]`, RGB, диапазон −1..1, один предварительно выровненный face crop.
+- Output `output`: float32 `[1, 3, 512, 512]`, RGB, диапазон −1..1.
+- Перед запуском требуется face detection + landmarks/alignment; model не ищет лица и не вклеивает восстановленный crop в кадр.
+- Код/веса заявлены Apache-2.0, но модель обучена на FFHQ, dataset compilation имеет non-commercial ограничения. Правовой перенос на обученные веса не определён; не активировать в коммерческой версии без юридической оценки или альтернативных прав.
+- Источник: [momoapps/optimix-models](https://huggingface.co/momoapps/optimix-models), разделы GFPGAN contract и FFHQ training-data note. Альтернативный FP16 export около 170 MB: [sidkonduru/gfpgan-v1.4-onnx](https://huggingface.co/sidkonduru/gfpgan-v1.4-onnx).
+
+### Детектор повреждений
+
+Проверенный лёгкий ONNX-артефакт с коммерчески ясной лицензией, который действительно распознаёт именно царапины, разрывы, заломы и потерянные куски старых фото, пока не выбран. Object segmentation / salient-object matte не являются детектором повреждения фотобумаги. На первом inpainting этапе маску создаёт пользователь кистью; автоматический детектор добавляется только после отдельной валидации модели и датасета.
+
+## ONNX Runtime, ускорение и строгая память
+
+Проект использует `com.microsoft.onnxruntime:onnxruntime-android:1.20.0`.
+
+- CPU — гарантированный fallback без регистрации EP.
+- Android NNAPI доступен через `OrtSession.SessionOptions.addNnapi()`.
+- XNNPACK Java API в используемой версии доступен через `addXnnpack(Map<String, String>)`; бинарная поставка должна включать соответствующий provider. Наличие Java-метода не гарантирует поддержку конкретного оператора или чипсета.
+- Для каждой модели provider проверяется открытием сессии и inference smoke test на том же Android устройстве. Порядок попыток задаётся один: NNAPI → XNNPACK → CPU (при необходимости конкретный профиль может изменить этот порядок после измерений).
+- При ошибке создания/первого inference сессия и SessionOptions закрываются полностью до следующей попытки. Сессии не держатся одновременно.
+- Один этап pipeline владеет одной OrtSession. До открытия следующей модели закрываются текущая сессия, RunOptions, input/output tensors/results и временные Bitmaps. Cleanup выполняется в `finally`.
+- Загрузчик моделей не создаёт OrtSession и не выделяет Bitmap/тензоры для инференса.
+- Для больших фотографий память ограничивается поэтапной обработкой Worker + ImageTiler; нельзя материализовать весь 4× результат в heap без pixel budget. Это будет реализовано на этапе 2.
+
+## Архитектура пакетов
+
+```
+com.neurofotorf
+  image/
+    PhotoEnhancementWorker.kt       # обработка фото (уже есть)
+    ImageTiler / TiledOnnxProcessor  # этап 2
+  model/
+    ModelCatalog.kt                 # доверенные метаданные моделей
+    ModelDownloadManager.kt         # HTTPS / resume / SHA-256 / atomic install
+    ModelDownloadWorker.kt          # foreground WorkManager job
+    RealEsrganModel.kt               # текущая валидация/inference adapter
+  restoration/                      # этапы 3–5
+    inpainting/
+    color/
+    face/
+    pipeline/
+```
+
+## Приёмка этапа 1
+
+- Весов ONNX нет в APK и репозитории исходников.
+- Каталог содержит только модели с закреплёнными метаданными; пока active только x4plus.
+- Загрузка инициируется пользователем, выполняется в WorkManager foreground worker и сохраняется в filesDir/models.
+- Прогресс и возможность отмены восстанавливаются из WorkInfo.
+- HTTP Range принимается только при корректном Content-Range; частичные данные разных зеркал не объединяются.
+- Полный SHA-256 совпадает до установки; старый файл сохраняется при ошибке.
+- Unit tests покрывают парсер Content-Range и стратегию append/restart/reject.
+- CI выполняет debug build, unit tests и lint. Физические Android-устройства требуются отдельно для подтверждения NNAPI/XNNPACK, provider fallback, времени и памяти.
