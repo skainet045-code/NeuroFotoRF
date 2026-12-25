@@ -90,7 +90,7 @@ object ModelCatalog {
         displayName = "Real-ESRGAN x4plus",
         fileName = FILE_NAME,
         revision = "107475e49b7d46412cc966481efccc3500955801",
-        downloadUrls = listOf(DOWNLOAD_URL),
+        downloadUrls = listOf(DOWNLOAD_URL, MIRROR_URL),
         sha256 = SHA256,
         maxBytes = 256L * 1024L * 1024L,
         task = ModelTask.SUPER_RESOLUTION,
