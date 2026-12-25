@@ -20,13 +20,13 @@ class FaceRestorationGeometryTest {
     }
 
     @Test
-    fun contextCropUsesWholeImageWhenSquareContextCannotFit() {
+    fun contextCropClampsSquareContextToImageBounds() {
         val crop = FaceRestorationGeometry.contextCrop(
             faceBounds = IntRect(20, 10, 60, 50),
             imageWidth = 100,
             imageHeight = 60
         )
-        assertEquals(100, crop.width)
+        assertEquals(80, crop.width)
         assertEquals(60, crop.height)
         assertEquals(0, crop.left)
         assertEquals(0, crop.top)
