@@ -118,6 +118,35 @@ class ModelDownloadManagerIntegrationTest {
     }
 
     @Test
+    fun rejectsContentLengthThatDoesNotMatchContentRange() = runBlocking {
+        val directory = temporaryFolder.newFolder("range-length-mismatch")
+        val bytes = "0123456789".toByteArray()
+        val model = model(bytes)
+        val partial = createPartial(directory, model, bytes.copyOfRange(0, 5), "\"revision-1\"")
+        val connection = FakeHttpsConnection(
+            url = URL(MIRROR),
+            status = HttpURLConnection.HTTP_PARTIAL,
+            body = bytes.copyOfRange(5, bytes.size),
+            headers = mapOf(
+                "Content-Range" to "bytes 5-9/10",
+                "Content-Length" to "6",
+                "ETag" to "\"revision-1\""
+            )
+        )
+
+        val error = runCatching {
+            ModelDownloadManager.forTesting(
+                directory,
+                connectionFactory = { connection }
+            ).download(model).toList()
+        }.exceptionOrNull()
+
+        assertTrue(error is IllegalArgumentException)
+        assertTrue(partial.isFile)
+        assertFalse(File(directory, model.fileName).exists())
+    }
+
+    @Test
     fun checksumMismatchLeavesPreviouslyInstalledModelUntouched() = runBlocking {
         val directory = temporaryFolder.newFolder("checksum-mismatch")
         val expected = "trusted-model".toByteArray()
