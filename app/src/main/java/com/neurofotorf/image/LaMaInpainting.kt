@@ -261,7 +261,7 @@ object LaMaInpainting {
         return Color.rgb(channel(16), channel(8), channel(0))
     }
 
-    private fun axisWeight(
+    internal fun axisWeight(
         coordinate: Int,
         tileStart: Int,
         tileEnd: Int,
