@@ -10,6 +10,13 @@ import java.security.MessageDigest
 
 /** Opens the pinned LaMa graph on CPU; Fourier-heavy operators are not delegated to NNAPI. */
 object LaMaModel {
+    fun isInstalled(context: Context): Boolean {
+        val definition = ModelCatalog.LAMA_INPAINTING
+        val file = ModelCatalog.file(context, definition)
+        return file.isFile && file.length() == definition.expectedSizeBytes &&
+            file.sha256().equals(definition.sha256, ignoreCase = true)
+    }
+
     fun open(context: Context): OrtSession {
         val definition = ModelCatalog.LAMA_INPAINTING
         val file = ModelCatalog.file(context, definition)
