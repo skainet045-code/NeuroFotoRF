@@ -74,10 +74,11 @@ data class ModelDefinition(
 }
 
 /**
- * Trusted, APK-pinned metadata for downloadable ONNX artifacts.
+ * Compatibility facade for the model currently wired to the inference UI.
  *
- * Model binaries are never bundled in the APK. The checksum, URL revision,
- * licence and tensor contract are reviewed with every catalog update.
+ * Download authorization and model metadata are resolved from the APK-pinned
+ * JSON manifest by ModelManifestRepository. These constants remain here because
+ * the existing image processor and UI use the stable Real-ESRGAN contract.
  */
 object ModelCatalog {
     const val FILE_NAME = "realesrgan-x4plus.onnx"
