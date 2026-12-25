@@ -105,6 +105,7 @@ class TiledOnnxProcessor(
             )
         }
         val ownsInferenceSource = inferenceSource !== source
+        val outputScale = modelScale
         val tiles = ImageTiler.createTiles(
             inferenceSource.width,
             inferenceSource.height,
