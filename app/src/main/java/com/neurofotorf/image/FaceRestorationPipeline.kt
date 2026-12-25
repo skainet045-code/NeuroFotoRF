@@ -113,10 +113,6 @@ object FaceRestorationPipeline {
                         cropRect.left, cropRect.top, crop.width, crop.height
                     )
                     restoredCount++
-                } catch (_: IllegalArgumentException) {
-                    // A face with unusable landmarks or invalid crop geometry is
-                    // skipped; the original pixels remain untouched.
-                    skippedCount++
                 } finally {
                     if (crop !== output && !crop.isRecycled) crop.recycle()
                     aligned?.recycle()
