@@ -131,15 +131,15 @@ object LaMaInpainting {
                         val tensor = result.get("output").orElseThrow {
                             IllegalStateException("LaMa did not return output")
                         } as? OnnxTensor ?: error("LaMa output is not a tensor")
-                        val values = tensor.floatBuffer ?: error("LaMa output is not float32")
-                        check(values.limit() >= plane * 3) { "LaMa output tensor is smaller than expected" }
-                        IntArray(plane) { index ->
-                            Color.rgb(
-                                safeChannel(values.get(index)),
-                                safeChannel(values.get(plane + index)),
-                                safeChannel(values.get(2 * plane + index))
-                            )
+                        check(tensor.info.type == ai.onnxruntime.OnnxJavaType.FLOAT) {
+                            "LaMa output is not float32"
                         }
+                        LaMaOutputDecoder.decodeRgbNchw(
+                            tensor.floatBuffer ?: error("LaMa output has no float buffer"),
+                            tensor.info.shape,
+                            INPUT_SIZE,
+                            INPUT_SIZE
+                        )
                     }
                 }
             }
