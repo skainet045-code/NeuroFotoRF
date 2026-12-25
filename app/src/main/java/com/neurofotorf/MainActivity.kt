@@ -928,8 +928,7 @@ private fun NeuroFotoScreen() {
                             cancellationRequested = true
                             message = "Запрос отмены отправлен. Остановим обработку после текущего тайла…"
                         },
-                        modifier = Modifier.weight(1f)
-                    ,
+                        modifier = Modifier.weight(1f),
                         enabled = !cancellationRequested
                     ) {
                         Text(if (cancellationRequested) "Отмена запрошена…" else "Отменить")
