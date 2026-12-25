@@ -28,6 +28,15 @@ class InpaintingGeometryTest {
         assertEquals(IntRect(80, 60, 100, 80), right)
     }
 
+    @Test fun cropRemainsSquareWhenPhotoCanContainSquareContext() {
+        val crop = InpaintingGeometry.contextCrop(
+            IntRect(1000, 250, 3000, 2750), 4000, 3000, 1.5f
+        )
+        assertEquals(3000, crop.width)
+        assertEquals(3000, crop.height)
+        assertEquals(IntRect(500, 0, 3500, 3000), crop)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsMaskWithWrongPixelCount() {
         InpaintingGeometry.maskBounds(ByteArray(3), 2, 2)
