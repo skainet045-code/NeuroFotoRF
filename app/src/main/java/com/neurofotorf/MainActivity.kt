@@ -148,8 +148,12 @@ private fun NeuroFotoScreen() {
                     if (processed != null) {
                         result = processed
                         val usedAi = info.outputData.getBoolean(PhotoEnhancementWorker.KEY_USED_AI, false)
-                        message = if (usedAi) "Готово · Real-ESRGAN x4 · обработка завершена в фоне"
-                        else "Готово · локальная обработка завершена в фоне"
+                        val modelWarning = info.outputData.getString(PhotoEnhancementWorker.KEY_MODEL_WARNING)
+                        message = when {
+                            usedAi -> "Готово · Real-ESRGAN x4 · обработка завершена в фоне"
+                            !modelWarning.isNullOrBlank() -> "Готово · локальная обработка. AI-модель не прошла проверку — скачайте её заново."
+                            else -> "Готово · локальная обработка завершена в фоне"
+                        }
                     } else {
                         message = "Обработка завершена, но результат не удалось открыть."
                     }
