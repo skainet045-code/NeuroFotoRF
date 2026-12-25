@@ -15,6 +15,12 @@ object ModelManifestRepository {
         return ModelManifestParser.parse(source)
     }
 
+    /** Returns reviewed metadata even when an artifact remains a non-downloadable candidate. */
+    fun findEntry(context: Context, modelId: String): ModelManifestEntry? {
+        require(modelId.isNotBlank()) { "Model ID must not be blank" }
+        return load(context).models.singleOrNull { it.id == modelId }
+    }
+
     /**
      * Returns only a model explicitly allowed for download by the APK manifest.
      * Unknown IDs and research-only candidates return null before network access.
