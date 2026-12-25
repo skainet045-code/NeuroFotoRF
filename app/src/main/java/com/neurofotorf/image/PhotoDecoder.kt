@@ -19,9 +19,11 @@ object PhotoDecoder {
         resolver: ContentResolver,
         uri: Uri,
         cacheDir: File,
-        maxDimension: Int = 4096
+        maxDimension: Int = 4096,
+        maxSourceBytes: Long = DEFAULT_MAX_SOURCE_BYTES
     ): Bitmap? {
         require(maxDimension > 0) { "maxDimension must be positive" }
+        require(maxSourceBytes > 0L) { "maxSourceBytes must be positive" }
         if (!cacheDir.exists() && !cacheDir.mkdirs()) {
             throw IllegalStateException("Не удалось создать временную папку")
         }
@@ -29,7 +31,20 @@ object PhotoDecoder {
         val tempFile = File.createTempFile("neurofoto-photo-", ".img", cacheDir)
         try {
             val copied = resolver.openInputStream(uri)?.use { input ->
-                tempFile.outputStream().buffered().use { output -> input.copyTo(output) }
+                tempFile.outputStream().buffered().use { output ->
+                    val buffer = ByteArray(DEFAULT_COPY_BUFFER_BYTES)
+                    var total = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= maxSourceBytes) {
+                            "Файл фотографии превышает допустимый размер"
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                    total
+                }
             } ?: return null
             if (copied <= 0L || !tempFile.isFile || tempFile.length() <= 0L) return null
 
@@ -70,6 +85,9 @@ object PhotoDecoder {
             tempFile.delete()
         }
     }
+
+    private const val DEFAULT_MAX_SOURCE_BYTES = 256L * 1024L * 1024L
+    private const val DEFAULT_COPY_BUFFER_BYTES = 64 * 1024
 
     private fun orientationMatrix(orientation: Int): Matrix? = Matrix().let { matrix ->
         when (orientation) {
