@@ -54,8 +54,8 @@
 
 ### Real-ESRGAN general x4v3 (SRVGGNetCompact)
 
-- FP32 ONNX: 4,866,420 bytes (~4.64 MB), SHA 7b10e80021ec3e0ff35017ae5022791879d93a799b2e201e1010a37510202266.
-- FP16-weights ONNX: около 2.33 MB; SHA 8dedfc4b8916f2426111561351bbd3c35d674214a3f5bc28190084cd15133a67.
+- FP32 ONNX: 4,866,420 bytes (~4.64 MB), SHA-256 `7b10e80021ec3e0ff35017ae5022791879d93a799b2e201e1010a37510202266`.
+- FP16-weights ONNX: около 2.33 MB; SHA-256 `8dedfc4b8916f2426111561351bbd3c35d674214a3f5bc28190084cd15133a67`.
 - Input input: float32 [1, 3, H, W], RGB NCHW, dynamic H/W, 0..1.
 - Output output: float32 [1, 3, 4H, 4W], RGB NCHW, clamp 0..1.
 - Weights BSD-3-Clause.
@@ -64,7 +64,7 @@
 
 ### LaMa FP32 (inpainting)
 
-- lama_fp32.onnx, около 208 MB, фиксированные 512×512.
+- lama_fp32.onnx, около 208 MB, SHA-256 `1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6`, фиксированные 512×512.
 - Input image: float32 [1, 3, 512, 512], RGB, normalise bytes /255.
 - Input mask: float32 [1, 1, 512, 512], 1 = восстановить/закрасить, 0 = сохранить.
 - Output output: float32 [1, 3, 512, 512], RGB уже 0..255.
@@ -74,7 +74,7 @@
 
 ### DDColor-Tiny INT8
 
-- ddcolor-paper-tiny-int8.onnx, 56,619,279 bytes (~56.6 MB); weight-only per-channel INT8, но I/O и compute остаются float32.
+- ddcolor-paper-tiny-int8.onnx, 56,619,279 bytes (~56.6 MB), SHA-256 `29f3a5f5f794959faebaf034a142c34712833623f9ce672f6ef8f0a8ae8e5f5a`; weight-only per-channel INT8, но I/O и compute остаются float32.
 - Input input: float32 [1, 3, 512, 512], RGB 0..1; preprocessing: resize 512×512, Lab L при a=b=0, L grayscale replicated to RGB.
 - Output output: float32 [1, 2, 512, 512], Lab a/b примерно −128..127; resize ab к оригиналу, объединить с исходным L и преобразовать Lab в RGB.
 - Код/веса заявлены Apache-2.0, но training data ImageNet имеют ограничения non-commercial research/education. Правовой статус переноса этих ограничений на веса не определён; не включать в коммерческую сборку без правовой оценки или коммерчески очищенного аналога.
@@ -82,7 +82,7 @@
 
 ### GFPGAN v1.4 INT8
 
-- gfpgan-v1.4-int8.onnx, 85,567,123 bytes (~85.6 MB), weight-only INT8 / FP32 I/O.
+- gfpgan-v1.4-int8.onnx, 85,567,123 bytes (~85.6 MB), SHA-256 `9771b4b4eb9568d4458bbee4ebb59ef9380827a6f91a5814603b08bf356db91b`; weight-only INT8 / FP32 I/O.
 - Input input: float32 [1, 3, 512, 512], aligned RGB face crop, −1..1.
 - Output output: float32 [1, 3, 512, 512], RGB, −1..1.
 - До inference нужен face detector + landmarks/alignment; после нужен masked feather/seamless blend обратно в original.
@@ -99,10 +99,10 @@
 Проект использует ONNX Runtime Android 1.20.0. В Java API этой версии присутствуют SessionOptions.addNnapi() и SessionOptions.addXnnpack(Map<String,String>); наличие вызова в API не гарантирует, что все native provider binaries/operators доступны в конкретном AAR и на каждом chipset. До выбора provider обязателен тест на реальном устройстве.
 
 Политика следующих inference stages:
-1. Открыть сессию с выбранным ускорителем (NNAPI / XNNPACK), сделать metadata validation и smoke inference.
-2. При ошибке закрыть сессию и SessionOptions полностью.
-3. Только после закрытия создать следующую сессию с другим provider.
-4. При неуспехе accelerator открыть CPU-сессию. Вызов без дополнительного EP использует CPU.
+1. Для каждой модели определить allow-list EP по её операторам и результатам mobile validation.
+2. Открыть сессию с первым разрешённым provider, выполнить metadata validation и smoke inference.
+3. При ошибке полностью закрыть сессию и SessionOptions, затем открывать fallback provider.
+4. CPU остаётся универсальным fallback. Модельная карточка DDColor отдельно рекомендует CPU EP для mobile; не принуждать NNAPI/XNNPACK без замеров на устройствах.
 5. Одновременно существует максимум одна OrtSession. На границе этапов закрываются все tensors, RunOptions, results, промежуточные bitmaps и сессия в finally.
 
 Загрузчик модели не создаёт ни одну OrtSession.
