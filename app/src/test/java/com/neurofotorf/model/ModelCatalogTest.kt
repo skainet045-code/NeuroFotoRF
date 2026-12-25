@@ -1,0 +1,45 @@
+package com.neurofotorf.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ModelCatalogTest {
+    @Test
+    fun activeRealEsrganHasPinnedHttpsArtifactAndSha256() {
+        val model = ModelCatalog.find("realesrgan-x4plus")
+
+        requireNotNull(model)
+        assertEquals(ModelCatalog.FILE_NAME, model.fileName)
+        assertEquals(ModelCatalog.SHA256, model.sha256)
+        assertEquals(64, model.sha256.length)
+        assertTrue(model.downloadUrls.all { it.startsWith("https://") })
+        assertEquals("BSD-3-Clause", model.licenseSpdx)
+    }
+
+    @Test
+    fun realEsrganContractUsesRgbFloat32NchwAndScaleFour() {
+        val model = ModelCatalog.REAL_ESRGAN_X4PLUS
+        val input = model.inputTensors.single()
+        val output = model.outputTensors.single()
+
+        assertEquals("input", input.name)
+        assertEquals("FLOAT32", input.elementType)
+        assertEquals(listOf(1L, 3L, -1L, -1L), input.shape)
+        assertEquals("NCHW", input.layout)
+        assertEquals("RGB", input.colorOrder)
+        assertEquals(0f, input.minimumValue)
+        assertEquals(1f, input.maximumValue)
+
+        assertEquals("output", output.name)
+        assertEquals("FLOAT32", output.elementType)
+        assertEquals(listOf(1L, 3L, -1L, -1L), output.shape)
+        assertEquals("NCHW", output.layout)
+        assertEquals(4, ModelCatalog.SCALE_FACTOR)
+    }
+
+    @Test
+    fun onlyRuntimeVerifiedModelIsInActiveCatalog() {
+        assertEquals(listOf(ModelCatalog.REAL_ESRGAN_X4PLUS), ModelCatalog.models)
+    }
+}
