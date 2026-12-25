@@ -114,11 +114,16 @@ internal fun resolveDownloadResponseMode(
  * Downloads pinned models into app-private storage. Partial files are isolated
  * per mirror and are installed only after a complete SHA-256 verification.
  */
-class ModelDownloadManager(
-    context: Context,
-    private val maxBytes: Long = DEFAULT_MAX_BYTES
+class ModelDownloadManager private constructor(
+    private val modelsDirectory: File,
+    private val connectionFactory: (URL) -> HttpURLConnection,
+    private val maxBytes: Long
 ) {
-    private val appContext = context.applicationContext
+    constructor(context: Context, maxBytes: Long = DEFAULT_MAX_BYTES) : this(
+        File(context.applicationContext.filesDir, "models"),
+        { url -> url.openConnection() as HttpURLConnection },
+        maxBytes
+    )
 
     init {
         require(maxBytes > 0L) { "Download size limit must be positive" }
@@ -126,10 +131,10 @@ class ModelDownloadManager(
 
     fun download(model: ModelDefinition): Flow<ModelDownloadProgress> = flow {
         require(model.downloadUrls.isNotEmpty())
-        val directory = File(appContext.filesDir, "models").apply {
+        val directory = modelsDirectory.apply {
             check(isDirectory || mkdirs()) { "Cannot create private model directory" }
         }
-        val target = ModelCatalog.file(appContext, model)
+        val target = File(directory, model.fileName)
         val limit = minOf(maxBytes, model.maxBytes)
 
         if (target.isFile && target.length() > 0L &&
@@ -366,7 +371,7 @@ class ModelDownloadManager(
             require(currentUrl.protocol.equals("https", ignoreCase = true)) {
                 "Model downloads and redirects must remain on HTTPS"
             }
-            val current = (currentUrl.openConnection() as HttpURLConnection).apply {
+            val current = connectionFactory(currentUrl).apply {
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
                 requestMethod = "GET"
@@ -424,8 +429,18 @@ class ModelDownloadManager(
     private fun ByteArray.toHex(): String =
         joinToString("") { "%02x".format(it) }
 
-    private companion object {
-        const val DEFAULT_MAX_BYTES = 256L * 1024L * 1024L
+    internal companion object {
+        private const val DEFAULT_MAX_BYTES = 256L * 1024L * 1024L
+
+        internal fun forTesting(
+            modelsDirectory: File,
+            connectionFactory: (URL) -> HttpURLConnection,
+            maxBytes: Long = DEFAULT_MAX_BYTES
+        ): ModelDownloadManager = ModelDownloadManager(
+            modelsDirectory,
+            connectionFactory,
+            maxBytes
+        )
         const val BUFFER_SIZE = 64 * 1024
         const val SYNC_INTERVAL_BYTES = 1024L * 1024L
         const val CONNECT_TIMEOUT_MS = 15_000
