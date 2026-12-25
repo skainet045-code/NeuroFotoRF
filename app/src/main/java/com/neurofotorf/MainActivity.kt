@@ -128,8 +128,12 @@ private fun NeuroFotoScreen() {
             it.state == androidx.work.WorkInfo.State.RUNNING ||
                 it.state == androidx.work.WorkInfo.State.ENQUEUED ||
                 it.state == androidx.work.WorkInfo.State.BLOCKED
-        } ?: lamaDownloadInfos.maxByOrNull { it.runAttemptCount }
-            ?: return@LaunchedEffect
+        } ?: lamaDownloadInfos.maxByOrNull {
+            maxOf(
+                it.outputData.getLong(ModelDownloadWorker.KEY_REQUESTED_AT, 0L),
+                it.progress.getLong(ModelDownloadWorker.KEY_REQUESTED_AT, 0L)
+            )
+        } ?: return@LaunchedEffect
         when (info.state) {
             androidx.work.WorkInfo.State.ENQUEUED,
             androidx.work.WorkInfo.State.BLOCKED,
@@ -713,18 +717,20 @@ private fun NeuroFotoScreen() {
                                     }
                                 }
                                 if (brushStrokes.isNotEmpty()) {
-                                    maskFile = withContext(Dispatchers.IO) {
+                                    val createdMaskFile = File(
+                                        File(context.filesDir, "processing"),
+                                        "mask-" + UUID.randomUUID() + ".png"
+                                    )
+                                    maskFile = createdMaskFile
+                                    withContext(Dispatchers.IO) {
                                         val mask = createDamageMask(source.width, source.height, brushStrokes)
                                         try {
-                                            File(File(context.filesDir, "processing"), "mask-" + UUID.randomUUID() + ".png")
-                                                .also { file ->
-                                                    FileOutputStream(file).use { stream ->
-                                                        check(mask.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
-                                                            "Не удалось сохранить маску повреждений"
-                                                        }
-                                                        stream.fd.sync()
-                                                    }
+                                            FileOutputStream(createdMaskFile).use { stream ->
+                                                check(mask.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+                                                    "Не удалось сохранить маску повреждений"
                                                 }
+                                                stream.fd.sync()
+                                            }
                                         } finally {
                                             mask.recycle()
                                         }
