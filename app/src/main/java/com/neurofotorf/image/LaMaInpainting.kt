@@ -117,6 +117,14 @@ object LaMaInpainting {
             val imageBuffer = LaMaTensorEncoder.imageNchw(imagePixels, INPUT_SIZE, INPUT_SIZE)
             val maskAlpha = IntArray(maskPixels.size) { Color.alpha(maskPixels[it]) }
             val maskBuffer = LaMaTensorEncoder.maskNchw(maskAlpha, INPUT_SIZE, INPUT_SIZE)
+            LaMaInputTensorValidator.validateImageNchw(
+                imageBuffer, longArrayOf(1, 3, INPUT_SIZE.toLong(), INPUT_SIZE.toLong()),
+                INPUT_SIZE, INPUT_SIZE
+            )
+            LaMaInputTensorValidator.validateMaskNchw(
+                maskBuffer, longArrayOf(1, 1, INPUT_SIZE.toLong(), INPUT_SIZE.toLong()),
+                INPUT_SIZE, INPUT_SIZE
+            )
             val plane = INPUT_SIZE * INPUT_SIZE
 
             return OnnxTensor.createTensor(
