@@ -91,7 +91,7 @@ object RealEsrganModel {
                     output.recycle()
                 }
             } catch (error: Throwable) {
-                inference.close()
+                // The enclosing session guard closes the session exactly once.
                 throw IllegalStateException(
                     "Real-ESRGAN model failed its 128x128 inference smoke test",
                     error
