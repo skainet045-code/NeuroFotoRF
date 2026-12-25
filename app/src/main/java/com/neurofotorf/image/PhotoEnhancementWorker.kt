@@ -52,6 +52,7 @@ class PhotoEnhancementWorker(
         }
 
         setForeground(createForegroundInfo(0))
+        setProgress(workDataOf(KEY_PROGRESS to 0f, KEY_INPUT_FILE to inputFile.absolutePath))
         var source: Bitmap? = null
         var inference: OnnxTileInference? = null
         var preserveInputForRetry = false
@@ -92,7 +93,10 @@ class PhotoEnhancementWorker(
                 // WorkManager updates are suspend calls: don't block the inference thread
                 // with runBlocking for every tile.
                 if (percent != lastProgressPercent) {
-                    setProgress(workDataOf(KEY_PROGRESS to fraction))
+                    setProgress(workDataOf(
+                        KEY_PROGRESS to fraction,
+                        KEY_INPUT_FILE to inputFile.absolutePath
+                    ))
                     lastProgressPercent = percent
                 }
                 if (percent == 100 || percent - lastNotificationPercent >= 5) {
