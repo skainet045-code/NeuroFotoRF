@@ -87,7 +87,9 @@ private fun NeuroFotoScreen() {
             it.state == androidx.work.WorkInfo.State.RUNNING ||
                 it.state == androidx.work.WorkInfo.State.ENQUEUED ||
                 it.state == androidx.work.WorkInfo.State.BLOCKED
-        } ?: workInfos.lastOrNull() ?: return@LaunchedEffect
+        } ?: workInfos.maxByOrNull {
+            it.inputData.getLong(PhotoEnhancementWorker.KEY_REQUESTED_AT, 0L)
+        } ?: return@LaunchedEffect
         when (info.state) {
             androidx.work.WorkInfo.State.ENQUEUED,
             androidx.work.WorkInfo.State.BLOCKED,
@@ -449,7 +451,8 @@ private fun NeuroFotoScreen() {
                                     .setInputData(
                                         workDataOf(
                                             PhotoEnhancementWorker.KEY_INPUT_FILE to inputFile.absolutePath,
-                                            PhotoEnhancementWorker.KEY_MODE to selectedMode.name
+                                            PhotoEnhancementWorker.KEY_MODE to selectedMode.name,
+                                            PhotoEnhancementWorker.KEY_REQUESTED_AT to System.currentTimeMillis()
                                         )
                                     )
                                     .addTag(PhotoEnhancementWorker.UNIQUE_WORK_NAME)
