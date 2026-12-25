@@ -140,61 +140,81 @@ class PhotoEnhancementWorker(
                 ))
             }
 
-            val modelFile = ModelCatalog.file(applicationContext)
-            // LaMa and DDColor sessions have both been closed before Real-ESRGAN.
-            // Only one ONNX session is ever alive in this worker.
-            if (modelFile.isFile) {
-                val modelResult = withContext(Dispatchers.IO) {
-                    try {
-                        RealEsrganModel.open(applicationContext) to null
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        null to (error.localizedMessage ?: "AI-модель не прошла проверку")
+            // A pure LaMa repair must not be followed by a cosmetic fallback
+            // (contrast/sharpening) or an unrelated 4x upscaler. Preserve the
+            // generated repair pixels exactly unless the user also requested
+            // colorization; optional enhancement remains available in that case.
+            val pureRepair = usedInpainting && !usedColorization
+            if (!pureRepair) {
+                val modelFile = ModelCatalog.file(applicationContext)
+                // LaMa and DDColor sessions have both been closed before Real-ESRGAN.
+                // Only one ONNX session is ever alive in this worker.
+                if (modelFile.isFile) {
+                    val modelResult = withContext(Dispatchers.IO) {
+                        try {
+                            RealEsrganModel.open(applicationContext) to null
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            null to (error.localizedMessage ?: "AI-модель не прошла проверку")
+                        }
                     }
+                    inference = modelResult.first
+                    modelWarning = modelResult.second
                 }
-                inference = modelResult.first
-                modelWarning = modelResult.second
             }
 
-            val memoryClassMb = (applicationContext.getSystemService(Context.ACTIVITY_SERVICE)
-                as ActivityManager).memoryClass
-            // Larger tiles mean fewer ONNX invocations; keep a conservative tile on
-            // low-memory phones to avoid native-memory exhaustion.
-            val tileSize = when {
-                memoryClassMb >= 512 -> 256
-                memoryClassMb >= 384 -> 192
-                else -> 128
-            }
-            // The final ARGB_8888 bitmap alone needs 4 bytes per pixel.
-            // Scale its pixel budget with the app heap class so 4x inference
-            // does not turn into a 96 MB output allocation on modest phones.
-            val maxOutputPixels = TiledOutputSize.maxOutputPixelsForMemoryClass(memoryClassMb)
-            val processor = TiledOnnxProcessor(
-                inference = inference,
-                tileSize = tileSize,
-                overlap = 8,
-                maxOutputPixels = maxOutputPixels
-            )
-
-            var lastProgressPercent = -1
-            var lastNotificationPercent = -5
-            val enhanced = processor.processToBitmap(source ?: decoded, mode) { fraction ->
-                val overallFraction = completedBeforeEnhancement + fraction * (1f - completedBeforeEnhancement)
-                val percent = (overallFraction * 100f).toInt().coerceIn(0, 100)
-                // WorkManager updates are suspend calls: don't block the inference thread
-                // with runBlocking for every tile.
-                if (percent != lastProgressPercent) {
-                    setProgress(workDataOf(
-                        KEY_PROGRESS to overallFraction,
-                        KEY_INPUT_FILE to inputFile.absolutePath,
-                        KEY_REQUESTED_AT to requestedAt
-                    ))
-                    lastProgressPercent = percent
+            val enhanced = if (pureRepair) {
+                val repaired = checkNotNull(source ?: decoded)
+                val preserved = repaired.copy(Bitmap.Config.ARGB_8888, false)
+                    ?: error("Не удалось сохранить результат LaMa")
+                setProgress(workDataOf(
+                    KEY_PROGRESS to 1f,
+                    KEY_INPUT_FILE to inputFile.absolutePath,
+                    KEY_REQUESTED_AT to requestedAt
+                ))
+                setForeground(createForegroundInfo(100))
+                preserved
+            } else {
+                val memoryClassMb = (applicationContext.getSystemService(Context.ACTIVITY_SERVICE)
+                    as ActivityManager).memoryClass
+                // Larger tiles mean fewer ONNX invocations; keep a conservative tile on
+                // low-memory phones to avoid native-memory exhaustion.
+                val tileSize = when {
+                    memoryClassMb >= 512 -> 256
+                    memoryClassMb >= 384 -> 192
+                    else -> 128
                 }
-                if (percent == 100 || percent - lastNotificationPercent >= 5) {
-                    setForeground(createForegroundInfo(percent))
-                    lastNotificationPercent = percent
+                // The final ARGB_8888 bitmap alone needs 4 bytes per pixel.
+                // Scale its pixel budget with the app heap class so 4x inference
+                // does not turn into a 96 MB output allocation on modest phones.
+                val maxOutputPixels = TiledOutputSize.maxOutputPixelsForMemoryClass(memoryClassMb)
+                val processor = TiledOnnxProcessor(
+                    inference = inference,
+                    tileSize = tileSize,
+                    overlap = 8,
+                    maxOutputPixels = maxOutputPixels
+                )
+
+                var lastProgressPercent = -1
+                var lastNotificationPercent = -5
+                processor.processToBitmap(source ?: decoded, mode) { fraction ->
+                    val overallFraction = completedBeforeEnhancement + fraction * (1f - completedBeforeEnhancement)
+                    val percent = (overallFraction * 100f).toInt().coerceIn(0, 100)
+                    // WorkManager updates are suspend calls: don't block the inference thread
+                    // with runBlocking for every tile.
+                    if (percent != lastProgressPercent) {
+                        setProgress(workDataOf(
+                            KEY_PROGRESS to overallFraction,
+                            KEY_INPUT_FILE to inputFile.absolutePath,
+                            KEY_REQUESTED_AT to requestedAt
+                        ))
+                        lastProgressPercent = percent
+                    }
+                    if (percent == 100 || percent - lastNotificationPercent >= 5) {
+                        setForeground(createForegroundInfo(percent))
+                        lastNotificationPercent = percent
+                    }
                 }
             }
 
