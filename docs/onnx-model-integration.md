@@ -44,8 +44,10 @@
   - Output `output`: float32 `[1, 3, 4H, 4W]`, RGB, NCHW, clamp в 0..1.
 - SHA-256: `4851ec156207d271f5328605d0582eeb851e656227da8aca093ced9e60789291`.
 - Лицензия весов: BSD-3-Clause; сохранить upstream notice и attribution.
-- Источники: [модельная карточка](https://huggingface.co/skillsafe-ai/realesrgan-x4plus), [upstream Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN).
-- Текущий pinned URL/SHA размещён в `ModelCatalog.REAL_ESRGAN_X4PLUS`. После установки приложение проверяет SHA, имена и типы тензоров, размерность, а затем делает небольшой inference smoke test и сразу закрывает сессию.
+- Основное зеркало: `https://huggingface.co/skillsafe-ai/realesrgan-x4plus/resolve/107475e49b7d46412cc966481efccc3500955801/model.onnx`.
+- Резервное immutable-зеркало: `https://models.skillsafe.ai/realesrgan-x4plus@v0.2.5.0/model.onnx`. Каталог SkillSafe указывает тот же SHA-256, что и Hugging Face artifact, и поддержку HTTP Range. Загрузка с этого хоста из CI не проверялась; окончательный контроль — SHA-256 файла на устройстве.
+- Источники: [модельная карточка и upstream provenance](https://huggingface.co/skillsafe-ai/realesrgan-x4plus), [карточка второго mirror и его exact SHA](https://skillsafe.ai/models/realesrgan-x4plus-fp32/), [upstream Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN).
+- Оба URL закреплены в `ModelCatalog.REAL_ESRGAN_X4PLUS`. После установки приложение проверяет SHA, имена и типы тензоров, размерность, а затем делает небольшой inference smoke test и сразу закрывает сессию.
 
 ### 2. Real-ESRGAN general x4v3 — кандидат для бюджетного профиля
 
