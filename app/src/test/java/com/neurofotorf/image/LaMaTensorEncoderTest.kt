@@ -1,12 +1,11 @@
 package com.neurofotorf.image
 
-import android.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class LaMaTensorEncoderTest {
     @Test fun imageUsesPlanarRgbNchwAndNormalizesToZeroOne() {
-        val pixels = intArrayOf(Color.rgb(255, 128, 0), Color.rgb(0, 64, 255))
+        val pixels = intArrayOf(0xFFFF8000.toInt(), 0xFF0040FF.toInt())
         val values = LaMaTensorEncoder.imageNchw(pixels, 2, 1)
         assertEquals(6, values.remaining())
         assertEquals(1f, values.get(0), 0.0001f)
