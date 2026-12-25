@@ -4,7 +4,9 @@ import android.content.Context
 import java.io.File
 
 enum class ModelTask {
-    SUPER_RESOLUTION
+    SUPER_RESOLUTION,
+    INPAINTING,
+    COLORIZATION
 }
 
 data class ModelTensorSpec(
@@ -123,8 +125,55 @@ object ModelCatalog {
         )
     )
 
-    /** Only artifacts that passed provenance, licence and runtime review belong here. */
-    val models: List<ModelDefinition> = listOf(REAL_ESRGAN_X4PLUS)
+    
+    val LAMA_INPAINTING = ModelDefinition(
+        id = "lama-inpainting",
+        displayName = "LaMa · восстановление повреждений",
+        fileName = "lama-fp32.onnx",
+        revision = "d979e5c755d09d8b146fc977c78ec3ea9cdc72ed",
+        downloadUrls = listOf(
+            "https://huggingface.co/gumka/lama-onnx/resolve/d979e5c755d09d8b146fc977c78ec3ea9cdc72ed/lama_fp32.onnx"
+        ),
+        sha256 = "1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6",
+        maxBytes = 240L * 1024L * 1024L,
+        expectedSizeBytes = 208_044_816L,
+        task = ModelTask.INPAINTING,
+        licenseSpdx = "Apache-2.0",
+        licenseUrl = "https://huggingface.co/gumka/lama-onnx/blob/d979e5c755d09d8b146fc977c78ec3ea9cdc72ed/LICENSE",
+        provenanceUrl = "https://huggingface.co/gumka/lama-onnx/commit/d979e5c755d09d8b146fc977c78ec3ea9cdc72ed",
+        inputTensors = listOf(
+            ModelTensorSpec("image", "FLOAT32", listOf(1L, 3L, 512L, 512L), "NCHW", "RGB", 0f, 1f),
+            ModelTensorSpec("mask", "FLOAT32", listOf(1L, 1L, 512L, 512L), "NCHW", "GRAY", 0f, 1f)
+        ),
+        outputTensors = listOf(
+            ModelTensorSpec("output", "FLOAT32", listOf(1L, 3L, 512L, 512L), "NCHW", "RGB", 0f, 255f)
+        )
+    )
+
+    val DDCOLOR_TINY = ModelDefinition(
+        id = "ddcolor-tiny",
+        displayName = "DDColor-Tiny · AI-колоризация",
+        fileName = "ddcolor-tiny-fp16.onnx",
+        revision = "c4c98361d19eda29908cc960be39e8eeb44fc530",
+        downloadUrls = listOf(
+            "https://huggingface.co/edgetools/ddcolor/resolve/c4c98361d19eda29908cc960be39e8eeb44fc530/ddcolor-tiny-fp16.onnx"
+        ),
+        sha256 = "2653da00dc15e54a45e5200b61dbf82ee9ceaf56b02bb9b9657569ac775e82e6",
+        maxBytes = 160L * 1024L * 1024L,
+        task = ModelTask.COLORIZATION,
+        licenseSpdx = "Apache-2.0",
+        licenseUrl = "https://github.com/piddnad/DDColor/blob/2adb63f2656ac41cbdf7b894cddd94121a3faf13/LICENSE",
+        provenanceUrl = "https://huggingface.co/edgetools/ddcolor/tree/c4c98361d19eda29908cc960be39e8eeb44fc530",
+        inputTensors = listOf(
+            ModelTensorSpec("input", "FLOAT32", listOf(1L, 3L, 512L, 512L), "NCHW", "RGB", 0f, 1f)
+        ),
+        outputTensors = listOf(
+            ModelTensorSpec("output", "FLOAT32", listOf(1L, 2L, 512L, 512L), "NCHW", "LAB_AB", -128f, 127f)
+        )
+    )
+
+    /** Artifacts have pinned provenance, licence, checksum and reviewed tensor contracts. */
+    val models: List<ModelDefinition> = listOf(REAL_ESRGAN_X4PLUS, LAMA_INPAINTING, DDCOLOR_TINY)
 
     fun find(id: String): ModelDefinition? = models.firstOrNull { it.id == id }
 

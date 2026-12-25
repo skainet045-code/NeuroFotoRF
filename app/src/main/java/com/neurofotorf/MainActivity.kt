@@ -25,13 +25,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.neurofotorf.image.EnhancementMode
+import com.neurofotorf.image.DamageCandidateDetector
+import com.neurofotorf.image.OnDeviceFaceDetector
 import com.neurofotorf.image.PhotoDecoder
 import com.neurofotorf.image.PhotoEnhancementWorker
+import com.neurofotorf.model.LaMaModel
+import com.neurofotorf.model.DdColorModel
 import com.neurofotorf.model.ModelCatalog
 import com.neurofotorf.model.ModelDownloadWorker
 import com.neurofotorf.model.RealEsrganModel
 import com.neurofotorf.storage.PhotoStore
 import com.neurofotorf.ui.BeforeAfterSlider
+import com.neurofotorf.ui.BrushStroke
+import com.neurofotorf.ui.DamageBrushEditor
+import com.neurofotorf.ui.RepairBrushPreset
+import com.neurofotorf.ui.createDamageMask
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.livedata.observeAsState
@@ -71,6 +79,24 @@ private fun NeuroFotoScreen() {
     }
     var message by remember { mutableStateOf("Фото остаётся на устройстве") }
     var mode by remember { mutableStateOf(EnhancementMode.PORTRAIT) }
+    var brushStrokes by remember { mutableStateOf<List<BrushStroke>>(emptyList()) }
+    var suggestionMask by remember { mutableStateOf<Bitmap?>(null) }
+    var detectingDamage by remember { mutableStateOf(false) }
+    var detectingFaces by remember { mutableStateOf(false) }
+    var faceMessage by remember { mutableStateOf("Обнаружение лиц работает локально; восстановление лицевой текстуры пока не подключено.") }
+    var detectionMessage by remember { mutableStateOf("Автопоиск предлагает возможные царапины; результат нужно проверить вручную.") }
+    var brushPreset by remember { mutableStateOf(RepairBrushPreset.SCRATCHES) }
+    var brushWidth by remember { mutableFloatStateOf(RepairBrushPreset.SCRATCHES.defaultWidthFraction) }
+    var lamaAvailable by remember { mutableStateOf(false) }
+    var lamaBusy by remember { mutableStateOf(false) }
+    var lamaProgress by remember { mutableFloatStateOf(-1f) }
+    var lamaMessage by remember { mutableStateOf("LaMa восстанавливает выделенные кистью участки. Модель загружается отдельно.") }
+    var ddColorAvailable by remember { mutableStateOf(false) }
+    var ddColorChecking by remember { mutableStateOf(true) }
+    var ddColorBusy by remember { mutableStateOf(false) }
+    var ddColorProgress by remember { mutableFloatStateOf(-1f) }
+    var ddColorMessage by remember { mutableStateOf("DDColor добавляет предполагаемые цвета чёрно-белым фотографиям.") }
+    var colorizePhoto by remember { mutableStateOf(false) }
 
     // Bitmaps are native allocations. Release replaced images only after Compose
     // has disposed the UI that was displaying them.
@@ -82,22 +108,14 @@ private fun NeuroFotoScreen() {
         val displayedResult = result
         onDispose { displayedResult?.recycle() }
     }
+    DisposableEffect(suggestionMask) {
+        val displayedMask = suggestionMask
+        onDispose { displayedMask?.recycle() }
+    }
 
     LaunchedEffect(context) {
         val installedModelIsUsable = withContext(Dispatchers.IO) {
-            val modelFile = ModelCatalog.file(context)
-            if (!modelFile.isFile || modelFile.length() == 0L) {
-                false
-            } else {
-                try {
-                    RealEsrganModel.open(context).close()
-                    true
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    false
-                }
-            }
+            RealEsrganModel.isInstalled(context)
         }
         modelAvailable = installedModelIsUsable
         modelChecking = false
@@ -105,6 +123,152 @@ private fun NeuroFotoScreen() {
             "Модель Real-ESRGAN x4 проверена и готова: каждый режим сначала выполняет нейросетевое увеличение, затем применяет выбранную настройку."
         } else {
             "AI-модель не найдена или не прошла проверку. Скачайте её заново для нейросетевого увеличения."
+        }
+    }
+
+    LaunchedEffect(context) {
+        ddColorAvailable = withContext(Dispatchers.IO) { DdColorModel.isInstalled(context) }
+        ddColorChecking = false
+        ddColorMessage = if (ddColorAvailable) {
+            "DDColor-Tiny установлена и прошла проверку SHA-256."
+        } else {
+            "Скачайте модель отдельно (~135 МБ), чтобы включить нейросетевую колоризацию."
+        }
+    }
+
+    LaunchedEffect(context) {
+        lamaAvailable = withContext(Dispatchers.IO) {
+            LaMaModel.isInstalled(context)
+        }
+        lamaMessage = if (lamaAvailable) {
+            "LaMa загружена и проверена по размеру. SHA-256 будет повторно проверен перед запуском."
+        } else {
+            "Скачайте LaMa (208 МБ) для восстановления царапин и заполнения утраченных областей."
+        }
+    }
+
+    val ddColorWorkName = remember {
+        ModelDownloadWorker.uniqueWorkName(ModelCatalog.DDCOLOR_TINY.id)
+    }
+    val ddColorDownloadInfos by WorkManager.getInstance(context)
+        .getWorkInfosForUniqueWorkLiveData(ddColorWorkName)
+        .observeAsState(emptyList())
+    var handledDdColorDownloadWorkId by remember { mutableStateOf<UUID?>(null) }
+
+    LaunchedEffect(ddColorDownloadInfos) {
+        val info = ddColorDownloadInfos.firstOrNull {
+            it.state == androidx.work.WorkInfo.State.RUNNING ||
+                it.state == androidx.work.WorkInfo.State.ENQUEUED ||
+                it.state == androidx.work.WorkInfo.State.BLOCKED
+        } ?: ddColorDownloadInfos.maxByOrNull {
+            maxOf(
+                it.outputData.getLong(ModelDownloadWorker.KEY_REQUESTED_AT, 0L),
+                it.progress.getLong(ModelDownloadWorker.KEY_REQUESTED_AT, 0L)
+            )
+        } ?: return@LaunchedEffect
+        when (info.state) {
+            androidx.work.WorkInfo.State.ENQUEUED,
+            androidx.work.WorkInfo.State.BLOCKED,
+            androidx.work.WorkInfo.State.RUNNING -> {
+                ddColorBusy = true
+                ddColorProgress = info.progress.getFloat(ModelDownloadWorker.KEY_PROGRESS, -1f)
+                val downloaded = info.progress.getLong(ModelDownloadWorker.KEY_DOWNLOADED_BYTES, 0L)
+                val total = info.progress.getLong(ModelDownloadWorker.KEY_TOTAL_BYTES, -1L)
+                ddColorMessage = if (total > 0L) {
+                    "Загружено %.1f из %.1f МБ".format(downloaded / 1048576f, total / 1048576f)
+                } else {
+                    "Загрузка DDColor-Tiny выполняется в фоне…"
+                }
+            }
+            androidx.work.WorkInfo.State.SUCCEEDED -> {
+                ddColorBusy = false
+                if (handledDdColorDownloadWorkId != info.id) {
+                    handledDdColorDownloadWorkId = info.id
+                    ddColorChecking = true
+                    ddColorAvailable = withContext(Dispatchers.IO) { DdColorModel.isInstalled(context) }
+                    ddColorProgress = if (ddColorAvailable) 1f else -1f
+                    ddColorMessage = if (ddColorAvailable) {
+                        "DDColor-Tiny загружена. SHA-256 проверен; инференс запускается при обработке фото."
+                    } else {
+                        "Модель не прошла проверку SHA-256. Повторите загрузку."
+                    }
+                    ddColorChecking = false
+                }
+            }
+            androidx.work.WorkInfo.State.FAILED -> {
+                ddColorBusy = false
+                if (handledDdColorDownloadWorkId != info.id) {
+                    handledDdColorDownloadWorkId = info.id
+                    ddColorAvailable = false
+                    ddColorMessage = "Ошибка загрузки DDColor: " +
+                        (info.outputData.getString(ModelDownloadWorker.KEY_ERROR) ?: "неизвестная ошибка")
+                }
+            }
+            androidx.work.WorkInfo.State.CANCELLED -> {
+                ddColorBusy = false
+                if (handledDdColorDownloadWorkId != info.id) {
+                    handledDdColorDownloadWorkId = info.id
+                    ddColorMessage = "Загрузка DDColor отменена."
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    val lamaWorkName = remember {
+        ModelDownloadWorker.uniqueWorkName(ModelCatalog.LAMA_INPAINTING.id)
+    }
+    val lamaDownloadInfos by WorkManager.getInstance(context)
+        .getWorkInfosForUniqueWorkLiveData(lamaWorkName)
+        .observeAsState(emptyList())
+    LaunchedEffect(lamaDownloadInfos) {
+        val info = lamaDownloadInfos.firstOrNull {
+            it.state == androidx.work.WorkInfo.State.RUNNING ||
+                it.state == androidx.work.WorkInfo.State.ENQUEUED ||
+                it.state == androidx.work.WorkInfo.State.BLOCKED
+        } ?: lamaDownloadInfos.maxByOrNull {
+            maxOf(
+                it.outputData.getLong(ModelDownloadWorker.KEY_REQUESTED_AT, 0L),
+                it.progress.getLong(ModelDownloadWorker.KEY_REQUESTED_AT, 0L)
+            )
+        } ?: return@LaunchedEffect
+        when (info.state) {
+            androidx.work.WorkInfo.State.ENQUEUED,
+            androidx.work.WorkInfo.State.BLOCKED,
+            androidx.work.WorkInfo.State.RUNNING -> {
+                lamaBusy = true
+                lamaProgress = info.progress.getFloat(ModelDownloadWorker.KEY_PROGRESS, -1f)
+                val downloaded = info.progress.getLong(ModelDownloadWorker.KEY_DOWNLOADED_BYTES, 0L)
+                val total = info.progress.getLong(ModelDownloadWorker.KEY_TOTAL_BYTES, -1L)
+                lamaMessage = if (total > 0L) {
+                    "Загружено %.1f из %.1f МБ".format(downloaded / 1048576f, total / 1048576f)
+                } else {
+                    "Загрузка LaMa выполняется в фоне…"
+                }
+            }
+            androidx.work.WorkInfo.State.SUCCEEDED -> {
+                lamaBusy = false
+                lamaAvailable = withContext(Dispatchers.IO) {
+                    LaMaModel.isInstalled(context)
+                }
+                lamaProgress = if (lamaAvailable) 1f else -1f
+                lamaMessage = if (lamaAvailable) {
+                    "LaMa загружена. Контрольная сумма проверена загрузчиком."
+                } else {
+                    "Файл модели не прошёл проверку размера. Повторите загрузку."
+                }
+            }
+            androidx.work.WorkInfo.State.FAILED -> {
+                lamaBusy = false
+                lamaAvailable = false
+                lamaMessage = "Ошибка загрузки LaMa: " +
+                    (info.outputData.getString(ModelDownloadWorker.KEY_ERROR) ?: "неизвестная ошибка")
+            }
+            androidx.work.WorkInfo.State.CANCELLED -> {
+                lamaBusy = false
+                lamaMessage = "Загрузка LaMa отменена."
+            }
+            else -> Unit
         }
     }
 
@@ -160,18 +324,13 @@ private fun NeuroFotoScreen() {
                     modelChecking = true
                     modelMessage = "Проверяем ONNX-модель и тестовый запуск…"
                     try {
-                        withContext(Dispatchers.IO) {
-                            val verified = RealEsrganModel.open(context)
-                            try {
-                                // Opening performs the metadata validation and a small
-                                // inference smoke test. Do not keep a session in the UI.
-                            } finally {
-                                verified.close()
-                            }
+                        val integrityVerified = withContext(Dispatchers.IO) {
+                            RealEsrganModel.isInstalled(context)
                         }
+                        check(integrityVerified) { "SHA-256 Real-ESRGAN не совпадает" }
                         modelAvailable = true
                         modelProgress = 1f
-                        modelMessage = "Real-ESRGAN x4 загружена, SHA-256 и ONNX smoke test проверены."
+                        modelMessage = "Real-ESRGAN x4 загружена, SHA-256 проверен. ONNX runtime проверяется внутри фоновой задачи."
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
@@ -247,6 +406,8 @@ private fun NeuroFotoScreen() {
                     if (processed != null) {
                         result = processed
                         val usedAi = info.outputData.getBoolean(PhotoEnhancementWorker.KEY_USED_AI, false)
+                        val usedInpainting = info.outputData.getBoolean(PhotoEnhancementWorker.KEY_USED_INPAINTING, false)
+                        val usedColorization = info.outputData.getBoolean(PhotoEnhancementWorker.KEY_USED_COLORIZATION, false)
                         val modelWarning = info.outputData.getString(PhotoEnhancementWorker.KEY_MODEL_WARNING)
                         if (!modelWarning.isNullOrBlank()) {
                             // The model may have become unreadable after startup validation.
@@ -255,6 +416,12 @@ private fun NeuroFotoScreen() {
                             modelMessage = "AI-модель повреждена или несовместима. Скачайте её заново."
                         }
                         message = when {
+                            usedInpainting && usedColorization && usedAi -> "Готово · LaMa + DDColor · Real-ESRGAN x4"
+                            usedInpainting && usedColorization -> "Готово · LaMa восстановила дефекты · DDColor добавила цвет"
+                            usedColorization && usedAi -> "Готово · DDColor добавила цвет · Real-ESRGAN x4"
+                            usedColorization -> "Готово · фотография колоризирована DDColor"
+                            usedInpainting && usedAi -> "Готово · LaMa восстановила выделенные участки · Real-ESRGAN x4"
+                            usedInpainting -> "Готово · LaMa восстановила выделенные участки"
                             usedAi -> "Готово · Real-ESRGAN x4 · обработка завершена в фоне"
                             !modelWarning.isNullOrBlank() -> "Готово · локальная обработка. AI-модель не прошла проверку — её можно скачать заново."
                             else -> "Готово · локальная обработка завершена в фоне"
@@ -298,7 +465,12 @@ private fun NeuroFotoScreen() {
                     } else {
                         original = decoded
                         result = null
-                        message = "Фото загружено — теперь нажмите «Улучшить фото»"
+                        brushStrokes = emptyList()
+                        brushPreset = RepairBrushPreset.SCRATCHES
+                        brushWidth = RepairBrushPreset.SCRATCHES.defaultWidthFraction
+                        suggestionMask = null
+                        detectionMessage = "Автопоиск предлагает возможные царапины; результат нужно проверить вручную."
+                        message = "Фото загружено — найдите возможные повреждения автоматически или выделите их кистью"
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -352,11 +524,13 @@ private fun NeuroFotoScreen() {
                             Modifier.fillMaxWidth().height(270.dp)
                         )
                     } else if (original != null) {
-                        androidx.compose.foundation.Image(
-                            original!!.asImageBitmap(),
-                            null,
-                            Modifier.fillMaxWidth().height(250.dp),
-                            contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                        DamageBrushEditor(
+                            bitmap = original!!,
+                            strokes = brushStrokes,
+                            brushWidthFraction = brushWidth,
+                            onStrokesChange = { brushStrokes = it },
+                            suggestionMask = suggestionMask,
+                            modifier = Modifier.fillMaxWidth().height(250.dp)
                         )
                     } else {
                         Box(
@@ -370,8 +544,135 @@ private fun NeuroFotoScreen() {
                         }
                     }
 
+                    if (original != null && result == null) {
+                        Text("Реставрация старого фото", color = Color.White)
+                        Text(
+                            "1. Найдите возможные царапины и проверьте красную подсказку. " +
+                                "2. Для широких разрывов выберите «Утраченный фрагмент» и закрасьте всю повреждённую область. " +
+                                "3. Запустите восстановление: LaMa заполнит только выделенные места, не применяя к остальному снимку контрастный фильтр.",
+                            color = Color(0xFF9AA3B2),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = brushPreset == RepairBrushPreset.SCRATCHES,
+                                onClick = {
+                                    brushPreset = RepairBrushPreset.SCRATCHES
+                                    brushWidth = brushPreset.defaultWidthFraction
+                                },
+                                enabled = !busy && !detectingDamage,
+                                label = { Text("Царапины") }
+                            )
+                            FilterChip(
+                                selected = brushPreset == RepairBrushPreset.MISSING_AREA,
+                                onClick = {
+                                    brushPreset = RepairBrushPreset.MISSING_AREA
+                                    brushWidth = brushPreset.defaultWidthFraction
+                                },
+                                enabled = !busy && !detectingDamage,
+                                label = { Text("Утраченный фрагмент") }
+                            )
+                        }
+                        Text(
+                            brushPreset.description,
+                            color = Color(0xFF9AA3B2),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Slider(
+                            value = brushWidth,
+                            onValueChange = { brushWidth = it },
+                            valueRange = brushPreset.minWidthFraction..brushPreset.maxWidthFraction,
+                            enabled = !busy && !detectingDamage
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                enabled = original != null && !busy && !detectingDamage,
+                                onClick = {
+                                    val source = original ?: return@OutlinedButton
+                                    detectingDamage = true
+                                    detectionMessage = "Ищем локальные линейные повреждения…"
+                                    scope.launch {
+                                        try {
+                                            val detection = withContext(Dispatchers.Default) {
+                                                DamageCandidateDetector.detect(source)
+                                            }
+                                            val pixels = IntArray(detection.mask.size) { index ->
+                                                if (detection.mask[index].toInt() != 0) 0xffffffff.toInt()
+                                                else 0x00000000
+                                            }
+                                            val mask = Bitmap.createBitmap(
+                                                detection.width, detection.height, Bitmap.Config.ARGB_8888
+                                            )
+                                            mask.setPixels(pixels, 0, detection.width, 0, 0, detection.width, detection.height)
+                                            if (detection.candidatePixels == 0) {
+                                                mask.recycle()
+                                                suggestionMask = null
+                                                detectionMessage = "Явных линейных повреждений не найдено. Можно выделить их кистью."
+                                            } else {
+                                                suggestionMask = mask
+                                                detectionMessage = "Найдено кандидатов: ${detection.candidatePixels}. Красная область — только подсказка; проверьте и при необходимости дополните кистью."
+                                            }
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (error: Exception) {
+                                            detectionMessage = "Не удалось проанализировать фото: ${error.localizedMessage}"
+                                        } finally {
+                                            detectingDamage = false
+                                        }
+                                    }
+                                }
+                            ) { Text(if (detectingDamage) "Ищем…" else "Найти повреждения") }
+                            OutlinedButton(
+                                enabled = (brushStrokes.isNotEmpty() || suggestionMask != null) && !busy && !detectingDamage,
+                                onClick = { brushStrokes = emptyList(); suggestionMask = null; detectionMessage = "Выделение очищено." }
+                            ) { Text("Очистить") }
+                            }
+                            OutlinedButton(
+                                enabled = original != null && !busy && !detectingDamage && !detectingFaces,
+                                onClick = {
+                                    val source = original ?: return@OutlinedButton
+                                    detectingFaces = true
+                                    faceMessage = "Ищем лица и ключевые точки…"
+                                    scope.launch {
+                                        try {
+                                            val faces = withContext(Dispatchers.IO) { OnDeviceFaceDetector.detect(source) }
+                                            val aligned = faces.count { it.hasFivePointAlignment }
+                                            faceMessage = if (faces.isEmpty()) {
+                                                "Лица не обнаружены. Маленькие или сильно повреждённые лица могут остаться незамеченными."
+                                            } else {
+                                                "Найдено лиц: ${faces.size}; полный набор из 5 ориентиров: $aligned. Это подготовка к выравниванию, не восстановление лица."
+                                            }
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (error: Exception) {
+                                            faceMessage = "Не удалось обнаружить лица: ${error.localizedMessage ?: error.javaClass.simpleName}"
+                                        } finally {
+                                            detectingFaces = false
+                                        }
+                                    }
+                                }
+                            ) { Text(if (detectingFaces) "Ищем лица…" else "Найти лица") }
+                            Text(faceMessage, color = Color(0xFF9AA3B2), style = MaterialTheme.typography.bodySmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedButton(
+                                    enabled = brushStrokes.isNotEmpty() && !busy && !detectingDamage,
+                                    onClick = { brushStrokes = brushStrokes.dropLast(1) }
+                                ) { Text("Отменить мазок") }
+                                Text(
+                                    if (brushStrokes.isEmpty() && suggestionMask == null) "Не выделено"
+                                    else "Мазков: ${brushStrokes.size}",
+                                    color = Color(0xFF9AA3B2)
+                                )
+                            }
+                        }
+                        Text(detectionMessage, color = Color(0xFF9AA3B2),
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+
                     Button(
-                        enabled = !busy && !modelBusy && !loadingPhoto,
+                        enabled = !busy && !modelBusy && !loadingPhoto && !detectingDamage,
                         onClick = {
                             message = "Выберите фотографию в галерее…"
                             picker.launch(
@@ -404,7 +705,7 @@ private fun NeuroFotoScreen() {
                         color = Color.White
                     )
                     Text(
-                        "Важно: Real-ESRGAN увеличивает разрешение и восстанавливает часть деталей, но не заделывает разрывы, царапины и утраченные фрагменты старых снимков. Для этого нужна отдельная модель реставрации.",
+                        "Важно: Real-ESRGAN увеличивает разрешение, но не заполняет повреждения. Для выделенных кистью царапин и утраченных областей используйте LaMa в редакторе выше.",
                         color = Color(0xFFE0B77A),
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -549,21 +850,138 @@ private fun NeuroFotoScreen() {
                 }
             }
 
+            Card(
+                colors = CardDefaults.cardColors(containerColor = cardColor),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("DDColor-Tiny · AI-колоризация", color = Color.White,
+                        style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Модель около 135 МБ. Работает локально после загрузки. Цвета являются правдоподобной реконструкцией, а не достоверной исторической записью.",
+                        color = Color(0xFF9AA3B2), style = MaterialTheme.typography.bodySmall
+                    )
+                    Button(
+                        enabled = !busy && !ddColorChecking && (ddColorBusy || !ddColorAvailable),
+                        onClick = {
+                            if (ddColorBusy) {
+                                WorkManager.getInstance(context).cancelUniqueWork(ddColorWorkName)
+                                ddColorMessage = "Отменяем загрузку DDColor…"
+                            } else {
+                                ddColorBusy = true
+                                ddColorProgress = -1f
+                                ddColorMessage = "Ставим загрузку DDColor в очередь…"
+                                WorkManager.getInstance(context).enqueueUniqueWork(
+                                    ddColorWorkName,
+                                    ExistingWorkPolicy.KEEP,
+                                    ModelDownloadWorker.createRequest(ModelCatalog.DDCOLOR_TINY.id)
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(when {
+                            ddColorChecking -> "Проверяем DDColor…"
+                            ddColorBusy -> "Отменить загрузку DDColor"
+                            ddColorAvailable -> "DDColor загружена"
+                            else -> "Скачать DDColor-Tiny · ~135 МБ"
+                        })
+                    }
+                    if (ddColorBusy) {
+                        if (ddColorProgress in 0.001f..1f) {
+                            LinearProgressIndicator(progress = { ddColorProgress }, modifier = Modifier.fillMaxWidth())
+                        } else {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                    Text(ddColorMessage, color = if (ddColorAvailable) Color(0xFFB7E2C2)
+                        else Color(0xFF9AA3B2), style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Колоризировать фото", color = Color.White)
+                            Text("Сохраняем исходную яркость и восстанавливаем только цветовые каналы.",
+                                color = Color(0xFF9AA3B2), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(
+                            checked = colorizePhoto,
+                            onCheckedChange = { enabled ->
+                                colorizePhoto = enabled
+                                result = null
+                                message = if (enabled) "Будет применена нейросетевая колоризация DDColor."
+                                else "Колоризация отключена."
+                            },
+                            enabled = original != null && ddColorAvailable && !ddColorBusy && !busy
+                        )
+                    }
+                }
+            }
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = cardColor),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("LaMa · восстановление повреждений", color = Color.White,
+                        style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Модель около 208 МБ. Работает полностью офлайн. Требует заметной оперативной памяти; скорость и совместимость зависят от телефона.",
+                        color = Color(0xFF9AA3B2), style = MaterialTheme.typography.bodySmall
+                    )
+                    Button(
+                        enabled = !busy && (lamaBusy || !lamaAvailable),
+                        onClick = {
+                            if (lamaBusy) {
+                                WorkManager.getInstance(context).cancelUniqueWork(lamaWorkName)
+                                lamaMessage = "Отменяем загрузку LaMa…"
+                            } else {
+                                lamaBusy = true
+                                lamaProgress = -1f
+                                WorkManager.getInstance(context).enqueueUniqueWork(
+                                    lamaWorkName,
+                                    ExistingWorkPolicy.KEEP,
+                                    ModelDownloadWorker.createRequest(ModelCatalog.LAMA_INPAINTING.id)
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(when {
+                            lamaBusy -> "Отменить загрузку LaMa"
+                            lamaAvailable -> "LaMa загружена"
+                            else -> "Скачать LaMa · 208 МБ"
+                        })
+                    }
+                    if (lamaBusy) {
+                        if (lamaProgress in 0.001f..1f) {
+                            LinearProgressIndicator(progress = { lamaProgress }, modifier = Modifier.fillMaxWidth())
+                        } else {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                    Text(lamaMessage, color = if (lamaAvailable) Color(0xFFB7E2C2)
+                        else Color(0xFF9AA3B2), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Button(
-                    enabled = original != null && !busy && !modelBusy && !modelChecking,
+                    enabled = original != null && !busy && !modelBusy && !lamaBusy && !ddColorBusy && !detectingDamage && !modelChecking && !ddColorChecking && (!colorizePhoto || ddColorAvailable) && (brushStrokes.isEmpty() && suggestionMask == null || lamaAvailable),
                     onClick = {
                         val source = original ?: return@Button
                         val selectedMode = mode
+                        val selectedSuggestionMask = suggestionMask
                         busy = true
                         progress = 0f
                         result = null
                         message = "Готовим фоновую обработку…"
                         scope.launch {
                             var inputFile: File? = null
+                            var maskFile: File? = null
                             try {
                                 inputFile = withContext(Dispatchers.IO) {
                                     val directory = File(context.filesDir, "processing").apply { mkdirs() }
@@ -576,11 +994,35 @@ private fun NeuroFotoScreen() {
                                         }
                                     }
                                 }
+                                if (brushStrokes.isNotEmpty() || selectedSuggestionMask != null) {
+                                    val createdMaskFile = File(
+                                        File(context.filesDir, "processing"),
+                                        "mask-" + UUID.randomUUID() + ".png"
+                                    )
+                                    maskFile = createdMaskFile
+                                    withContext(Dispatchers.IO) {
+                                        val mask = createDamageMask(
+                                            source.width, source.height, brushStrokes, selectedSuggestionMask
+                                        )
+                                        try {
+                                            FileOutputStream(createdMaskFile).use { stream ->
+                                                check(mask.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+                                                    "Не удалось сохранить маску повреждений"
+                                                }
+                                                stream.fd.sync()
+                                            }
+                                        } finally {
+                                            mask.recycle()
+                                        }
+                                    }
+                                }
                                 val request = OneTimeWorkRequestBuilder<PhotoEnhancementWorker>()
                                     .setInputData(
                                         workDataOf(
                                             PhotoEnhancementWorker.KEY_INPUT_FILE to inputFile.absolutePath,
+                                            PhotoEnhancementWorker.KEY_MASK_FILE to (maskFile?.absolutePath ?: ""),
                                             PhotoEnhancementWorker.KEY_MODE to selectedMode.name,
+                                            PhotoEnhancementWorker.KEY_COLORIZE to colorizePhoto,
                                             PhotoEnhancementWorker.KEY_REQUESTED_AT to System.currentTimeMillis()
                                         )
                                     )
@@ -605,15 +1047,18 @@ private fun NeuroFotoScreen() {
                                     message = "Обработка запущена. Можно свернуть приложение — задача продолжится в фоне."
                                 } else {
                                     inputFile.delete()
+                                    maskFile?.delete()
                                     busy = false
                                     message = "Другая фотография уже обрабатывается. Дождитесь её завершения."
                                 }
                             } catch (cancelled: CancellationException) {
                                 inputFile?.delete()
+                                maskFile?.delete()
                                 busy = false
                                 throw cancelled
                             } catch (error: Exception) {
                                 inputFile?.delete()
+                                maskFile?.delete()
                                 busy = false
                                 message = "Не удалось запустить обработку: " + error.localizedMessage
                             }
@@ -621,7 +1066,7 @@ private fun NeuroFotoScreen() {
                     },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(if (busy) "Обработка…" else "Улучшить фото")
+                    Text(if (busy) "Обработка…" else if (brushStrokes.isNotEmpty() || suggestionMask != null) "Восстановить и улучшить" else "Улучшить фото")
                 }
                 if (busy) {
                     OutlinedButton(
