@@ -36,7 +36,7 @@ object LaMaOutputDecoder {
             blue[index] = checkedChannel(buffer.get())
         }
         return IntArray(plane) { index ->
-            Color.rgb(red[index].toInt(), green[index].toInt(), blue[index].toInt())
+            Color.argb(255, red[index].toInt(), green[index].toInt(), blue[index].toInt())
         }
     }
 
