@@ -66,5 +66,16 @@ class FaceRestorationGeometryTest {
                 intArrayOf(0), intArrayOf(0), 2, 2, IntRect(0, 0, 1, 1)
             )
         }
+        assertThrows(IllegalArgumentException::class.java) {
+            FaceRestorationGeometry.contextCrop(IntRect(-1, 0, 2, 2), 4, 4)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            FaceRestorationGeometry.contextCrop(IntRect(2, 2, 2, 3), 4, 4)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            FaceRestorationGeometry.blendRestoredCrop(
+                IntArray(16), IntArray(16), 4, 4, IntRect(1, 1, 1, 3)
+            )
+        }
     }
 }
