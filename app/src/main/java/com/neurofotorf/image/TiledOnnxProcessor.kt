@@ -51,7 +51,7 @@ class TiledOnnxProcessor(
     }
 
     fun process(source: Bitmap, mode: EnhancementMode): Flow<Float> = flow {
-        val tiles = TileGeometry.create(source.width, source.height, tileSize, overlap)
+        val tiles = ImageTiler.createTiles(source.width, source.height, tileSize, overlap)
         val outputScale = modelScale
         emit(0f)
         tiles.forEachIndexed { index, tile ->
@@ -77,7 +77,7 @@ class TiledOnnxProcessor(
         mode: EnhancementMode,
         onProgress: suspend (Float) -> Unit = {}
     ): Bitmap = withContext(Dispatchers.Default) {
-        val tiles = TileGeometry.create(source.width, source.height, tileSize, overlap)
+        val tiles = ImageTiler.createTiles(source.width, source.height, tileSize, overlap)
         val outputScale = modelScale
         val dimensions = TiledOutputSize.calculate(
             source.width,
@@ -162,33 +162,19 @@ class TiledOnnxProcessor(
     }
 
     private fun createPaddedTile(source: Bitmap, tile: Tile, size: Int): Bitmap {
-        // Read the source region directly into the padded buffer using its full
-        // row stride. This avoids a second tile-sized IntArray allocation.
-        val padded = IntArray(size * size)
+        val compact = IntArray(Math.multiplyExact(tile.width, tile.height))
         source.getPixels(
-            padded,
+            compact,
             0,
-            size,
+            tile.width,
             tile.left,
             tile.top,
             tile.width,
             tile.height
         )
-
-        // Extend the last valid pixel across each short row, then replicate the
-        // final valid row downwards. This preserves the previous edge padding.
-        for (y in 0 until tile.height) {
-            val rowStart = y * size
-            val edgePixel = padded[rowStart + tile.width - 1]
-            for (x in tile.width until size) {
-                padded[rowStart + x] = edgePixel
-            }
-        }
-        val lastRowStart = (tile.height - 1) * size
-        for (y in tile.height until size) {
-            System.arraycopy(padded, lastRowStart, padded, y * size, size)
-        }
-
+        val padded = ImageTiler.padTilePixels(
+            compact, tile.width, tile.height, size
+        )
         return Bitmap.createBitmap(padded, size, size, Bitmap.Config.ARGB_8888)
     }
 }
@@ -200,23 +186,21 @@ private object FeatherBlend {
         firstX: Boolean,
         firstY: Boolean
     ): Bitmap {
-        // Tiles are drawn in row-major order. Fade only incoming left/top edges
-        // over already-opaque tiles; fading trailing edges leaves alpha holes.
+        // Tiles are drawn row-major: only incoming left/top edges fade over
+        // already opaque pixels. Trailing edges stay opaque to avoid canvas holes.
         if (overlap == 0 || (firstX && firstY)) return source
         val width = source.width
         val height = source.height
-        val pixels = IntArray(width * height)
+        val pixels = IntArray(Math.multiplyExact(width, height))
         source.getPixels(pixels, 0, width, 0, 0, width, height)
-
-        for (y in 0 until height) {
-            for (x in 0 until width) {
-                var alpha = 255
-                if (!firstX && x < overlap) alpha = minOf(alpha, 255 * (x + 1) / overlap)
-                if (!firstY && y < overlap) alpha = minOf(alpha, 255 * (y + 1) / overlap)
-                pixels[y * width + x] =
-                    (pixels[y * width + x] and 0x00FFFFFF) or (alpha shl 24)
-            }
-        }
+        ImageTiler.applyFeatherAlpha(
+            pixels = pixels,
+            width = width,
+            height = height,
+            overlap = overlap,
+            hasLeftNeighbor = !firstX,
+            hasTopNeighbor = !firstY
+        )
         return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
     }
 }
