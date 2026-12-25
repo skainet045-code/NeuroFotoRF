@@ -70,6 +70,9 @@ private fun NeuroFotoScreen() {
     var processingTilesTotal by remember { mutableIntStateOf(0) }
     var lastTileMillis by remember { mutableLongStateOf(0L) }
     var averageTileMillis by remember { mutableLongStateOf(0L) }
+    var currentTileNumber by remember { mutableIntStateOf(0) }
+    var currentTileStartedAt by remember { mutableLongStateOf(0L) }
+    var currentTileElapsedSeconds by remember { mutableLongStateOf(0L) }
     var processingStartedAt by remember { mutableLongStateOf(0L) }
     var processingElapsedSeconds by remember { mutableLongStateOf(0L) }
     var busy by remember { mutableStateOf(false) }
@@ -280,11 +283,16 @@ private fun NeuroFotoScreen() {
         }
     }
 
-    LaunchedEffect(busy, processingStartedAt) {
-        if (busy && processingStartedAt > 0L) {
+    LaunchedEffect(busy, processingStartedAt, currentTileStartedAt) {
+        if (busy) {
             while (true) {
-                processingElapsedSeconds = ((System.currentTimeMillis() - processingStartedAt)
-                    .coerceAtLeast(0L) / 1_000L)
+                val now = System.currentTimeMillis()
+                if (processingStartedAt > 0L) {
+                    processingElapsedSeconds = ((now - processingStartedAt).coerceAtLeast(0L) / 1_000L)
+                }
+                if (currentTileStartedAt > 0L) {
+                    currentTileElapsedSeconds = ((now - currentTileStartedAt).coerceAtLeast(0L) / 1_000L)
+                }
                 delay(1_000L)
             }
         }
@@ -311,6 +319,8 @@ private fun NeuroFotoScreen() {
                 processingTilesTotal = info.progress.getInt(PhotoEnhancementWorker.KEY_TILES_TOTAL, 0)
                 lastTileMillis = info.progress.getLong(PhotoEnhancementWorker.KEY_TILE_LAST_MS, 0L)
                 averageTileMillis = info.progress.getLong(PhotoEnhancementWorker.KEY_TILE_AVERAGE_MS, 0L)
+                currentTileNumber = info.progress.getInt(PhotoEnhancementWorker.KEY_CURRENT_TILE_NUMBER, 0)
+                currentTileStartedAt = info.progress.getLong(PhotoEnhancementWorker.KEY_CURRENT_TILE_STARTED_AT, 0L)
                 processingStartedAt = info.progress.getLong(PhotoEnhancementWorker.KEY_STARTED_AT, 0L)
                 if (original == null) {
                     val activeInputPath = info.progress.getString(PhotoEnhancementWorker.KEY_INPUT_FILE)
@@ -933,6 +943,15 @@ private fun NeuroFotoScreen() {
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
+                }
+                if (currentTileStartedAt > 0L && currentTileNumber > 0) {
+                    val tileMinutes = currentTileElapsedSeconds / 60L
+                    val tileSeconds = currentTileElapsedSeconds % 60L
+                    Text(
+                        "Текущий тайл $currentTileNumber: $tileMinutes мин $tileSeconds с",
+                        color = Color(0xFF9AA3B2),
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
                 if (processingStartedAt > 0L) {
                     val elapsedMinutes = processingElapsedSeconds / 60L
