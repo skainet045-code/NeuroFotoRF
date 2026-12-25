@@ -204,18 +204,18 @@ class PhotoEnhancementWorker(
             var lastProgressPercent = -1
             var lastNotificationPercent = -5
             val processingStarted = SystemClock.elapsedRealtime()
-            val enhanced = processor.processToBitmap(processingSource, mode) { fraction ->
+            val enhanced = processor.processToBitmap(processingSource, mode) { completedTiles, totalTiles ->
+                val fraction = completedTiles.toFloat() / totalTiles.toFloat()
                 val overallFraction = if (usedInpainting) 0.12f + fraction * 0.88f else fraction
                 val percent = (overallFraction * 100f).toInt().coerceIn(0, 100)
                 // WorkManager updates are suspend calls: don't block the inference thread
                 // with runBlocking for every tile.
                 if (percent != lastProgressPercent) {
-                    val completedTiles = (fraction * tileCount).toInt().coerceIn(0, tileCount)
                     setProgress(workDataOf(
                         KEY_PROGRESS to overallFraction,
                         KEY_STARTED_AT to processingStartedAt,
                         KEY_TILES_COMPLETED to completedTiles,
-                        KEY_TILES_TOTAL to tileCount,
+                        KEY_TILES_TOTAL to totalTiles,
                         KEY_INPUT_FILE to inputFile.absolutePath,
                         KEY_REQUESTED_AT to requestedAt
                     ))

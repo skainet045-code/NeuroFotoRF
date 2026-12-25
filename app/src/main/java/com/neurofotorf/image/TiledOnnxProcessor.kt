@@ -75,7 +75,7 @@ class TiledOnnxProcessor(
     suspend fun processToBitmap(
         source: Bitmap,
         mode: EnhancementMode,
-        onProgress: suspend (Float) -> Unit = {}
+        onProgress: suspend (completedTiles: Int, totalTiles: Int) -> Unit = { _, _ -> }
     ): Bitmap = withContext(Dispatchers.Default) {
         val dimensions = TiledOutputSize.calculate(
             source.width,
@@ -116,7 +116,7 @@ class TiledOnnxProcessor(
             (inferenceSource.width.toFloat() * modelScale)
         val targetScaleY = dimensions.height.toFloat() /
             (inferenceSource.height.toFloat() * modelScale)
-        onProgress(0f)
+        onProgress(0, tiles.size)
 
         val output = Bitmap.createBitmap(
             dimensions.width,
@@ -173,7 +173,7 @@ class TiledOnnxProcessor(
                 } finally {
                     enhanced.recycle()
                 }
-                onProgress((index + 1f) / tiles.size)
+                onProgress(index + 1, tiles.size)
             }
             currentCoroutineContext().ensureActive()
             output
