@@ -87,7 +87,13 @@ class PhotoEnhancementWorker(
                         LaMaModel.open(applicationContext)
                     }
                     try {
-                        LaMaInpainting.process(decoded, mask, lamaSession, copySource = false)
+                        LaMaInpainting.process(
+                            decoded,
+                            mask,
+                            lamaSession,
+                            copySource = false,
+                            scratchDirectory = applicationContext.cacheDir
+                        )
                     } finally {
                         lamaSession.close()
                     }
