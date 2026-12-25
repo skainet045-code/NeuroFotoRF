@@ -135,7 +135,8 @@ class PhotoEnhancementWorker(
                 workDataOf(
                     KEY_INPUT_FILE to sourceArchive.absolutePath,
                     KEY_OUTPUT_FILE to outputFile.absolutePath,
-                    KEY_USED_AI to (inference != null)
+                    KEY_USED_AI to (inference != null),
+                    KEY_REQUESTED_AT to inputData.getLong(KEY_REQUESTED_AT, 0L)
                 )
             )
         } catch (cancelled: CancellationException) {
