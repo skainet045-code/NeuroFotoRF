@@ -1,6 +1,5 @@
 package com.neurofotorf.image
 
-import android.graphics.Color
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -14,9 +13,9 @@ object LaMaTensorEncoder {
         for (channel in 0..2) {
             for (pixel in pixels) {
                 val value = when (channel) {
-                    0 -> Color.red(pixel)
-                    1 -> Color.green(pixel)
-                    else -> Color.blue(pixel)
+                    0 -> (pixel ushr 16) and 0xFF
+                    1 -> (pixel ushr 8) and 0xFF
+                    else -> pixel and 0xFF
                 }
                 buffer.put(value / 255f)
             }
