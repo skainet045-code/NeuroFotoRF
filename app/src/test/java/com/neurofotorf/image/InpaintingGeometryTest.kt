@@ -51,6 +51,15 @@ class InpaintingGeometryTest {
             assertEquals(512, tile.width)
             assertEquals(512, tile.height)
         }
+        // Verify every source pixel in the requested region is covered, not
+        // merely that the outermost tile edges match the region bounds.
+        for (y in region.top until region.bottom) {
+            for (x in region.left until region.right) {
+                assert(tiles.any { x >= it.left && x < it.right && y >= it.top && y < it.bottom }) {
+                    "Uncovered source pixel ($x, $y)"
+                }
+            }
+        }
     }
 
     @Test fun smallRegionUsesOneTileAndShortImageDimensionIsRespected() {
