@@ -14,7 +14,9 @@ class ModelCatalogTest {
         assertEquals("107475e49b7d46412cc966481efccc3500955801", model.revision)
         assertEquals(ModelCatalog.SHA256, model.sha256)
         assertEquals(64, model.sha256.length)
+        assertEquals(2, model.downloadUrls.size)
         assertTrue(model.downloadUrls.all { it.startsWith("https://") })
+        assertTrue(model.downloadUrls.any { it.startsWith("https://models.skillsafe.ai/") })
         assertEquals("BSD-3-Clause", model.licenseSpdx)
     }
 
