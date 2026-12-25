@@ -47,8 +47,11 @@ object FaceRestorationTensor {
         for (i in 0 until pixelCount) green[i] = output.get()
         for (i in 0 until pixelCount) blue[i] = output.get()
 
-        fun byte(value: Float): Int =
-            (((value.coerceIn(-1f, 1f) + 1f) * 127.5f).roundToInt()).coerceIn(0, 255)
+        fun byte(value: Float): Int {
+            require(value.isFinite()) { "Face model output contains NaN or infinity" }
+            return (((value.coerceIn(-1f, 1f) + 1f) * 127.5f).roundToInt())
+                .coerceIn(0, 255)
+        }
 
         return IntArray(pixelCount) { i ->
             (0xff shl 24) or (byte(red[i]) shl 16) or
