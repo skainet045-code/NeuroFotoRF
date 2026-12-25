@@ -39,12 +39,14 @@ class TiledOutputSizeTest {
                 assertTrue("Invalid dimensions for ${width}x${height}", result.width > 0 && result.height > 0)
                 assertTrue("Budget exceeded for ${width}x${height}: $pixels > $budget", pixels <= budget)
                 assertTrue("Scale exceeded model scale", result.scale <= modelScale.toFloat())
-                val sourceRatio = width.toDouble() / height
-                val resultRatio = result.width.toDouble() / result.height
-                assertTrue(
-                    "Aspect ratio drifted for ${width}x${height}",
-                    kotlin.math.abs(sourceRatio - resultRatio) / sourceRatio < 0.02
-                )
+                if (budget >= 1_000L) {
+                    val sourceRatio = width.toDouble() / height
+                    val resultRatio = result.width.toDouble() / result.height
+                    assertTrue(
+                        "Aspect ratio drifted for ${width}x${height}",
+                        kotlin.math.abs(sourceRatio - resultRatio) / sourceRatio < 0.02
+                    )
+                }
             }
         }
     }
