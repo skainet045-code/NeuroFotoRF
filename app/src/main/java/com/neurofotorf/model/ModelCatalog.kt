@@ -3,7 +3,64 @@ package com.neurofotorf.model
 import android.content.Context
 import java.io.File
 
-/** Published Real-ESRGAN x4plus ONNX artifact; user-triggered download only. */
+enum class ModelTask {
+    SUPER_RESOLUTION
+}
+
+data class ModelTensorSpec(
+    val name: String,
+    val elementType: String,
+    val shape: List<Long>,
+    val layout: String,
+    val colorOrder: String,
+    val minimumValue: Float,
+    val maximumValue: Float
+)
+
+data class ModelDefinition(
+    val id: String,
+    val displayName: String,
+    val fileName: String,
+    val downloadUrls: List<String>,
+    val sha256: String,
+    val maxBytes: Long,
+    val task: ModelTask,
+    val licenseSpdx: String,
+    val licenseUrl: String,
+    val provenanceUrl: String,
+    val inputTensors: List<ModelTensorSpec>,
+    val outputTensors: List<ModelTensorSpec>
+) {
+    init {
+        require(id.matches(Regex("[a-z0-9][a-z0-9-]*"))) { "Invalid model id" }
+        require(fileName.matches(Regex("[A-Za-z0-9._-]+"))) { "Invalid model filename" }
+        require(downloadUrls.isNotEmpty()) { "At least one model mirror is required" }
+        require(downloadUrls.all { it.startsWith("https://", ignoreCase = true) }) {
+            "Model mirrors must use HTTPS"
+        }
+        require(sha256.matches(Regex("[a-fA-F0-9]{64}"))) { "Invalid SHA-256" }
+        require(maxBytes > 0L) { "Model size limit must be positive" }
+        require(inputTensors.isNotEmpty() && outputTensors.isNotEmpty()) {
+            "Model tensor contracts must not be empty"
+        }
+        require((inputTensors + outputTensors).all { tensor ->
+            tensor.name.isNotBlank() &&
+                tensor.elementType.isNotBlank() &&
+                tensor.shape.isNotEmpty() &&
+                tensor.shape.all { it == -1L || it > 0L } &&
+                tensor.minimumValue.isFinite() &&
+                tensor.maximumValue.isFinite() &&
+                tensor.minimumValue <= tensor.maximumValue
+        }) { "Invalid model tensor contract" }
+    }
+}
+
+/**
+ * Trusted, APK-pinned metadata for downloadable ONNX artifacts.
+ *
+ * Model binaries are never bundled in the APK. The checksum, URL revision,
+ * licence and tensor contract are reviewed with every catalog update.
+ */
 object ModelCatalog {
     const val FILE_NAME = "realesrgan-x4plus.onnx"
     const val DOWNLOAD_URL =
@@ -14,5 +71,48 @@ object ModelCatalog {
     const val OUTPUT_NAME = "output"
     const val SCALE_FACTOR = 4
 
-    fun file(context: Context): File = File(File(context.filesDir, "models"), FILE_NAME)
+    val REAL_ESRGAN_X4PLUS = ModelDefinition(
+        id = "realesrgan-x4plus",
+        displayName = "Real-ESRGAN x4plus",
+        fileName = FILE_NAME,
+        downloadUrls = listOf(DOWNLOAD_URL),
+        sha256 = SHA256,
+        maxBytes = 256L * 1024L * 1024L,
+        task = ModelTask.SUPER_RESOLUTION,
+        licenseSpdx = "BSD-3-Clause",
+        licenseUrl = "https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE",
+        provenanceUrl = "https://huggingface.co/skillsafe-ai/realesrgan-x4plus",
+        inputTensors = listOf(
+            ModelTensorSpec(
+                name = INPUT_NAME,
+                elementType = "FLOAT32",
+                shape = listOf(1L, 3L, -1L, -1L),
+                layout = "NCHW",
+                colorOrder = "RGB",
+                minimumValue = 0f,
+                maximumValue = 1f
+            )
+        ),
+        outputTensors = listOf(
+            ModelTensorSpec(
+                name = OUTPUT_NAME,
+                elementType = "FLOAT32",
+                shape = listOf(1L, 3L, -1L, -1L),
+                layout = "NCHW",
+                colorOrder = "RGB",
+                minimumValue = 0f,
+                maximumValue = 1f
+            )
+        )
+    )
+
+    /** Only artifacts that passed provenance, licence and runtime review belong here. */
+    val models: List<ModelDefinition> = listOf(REAL_ESRGAN_X4PLUS)
+
+    fun find(id: String): ModelDefinition? = models.firstOrNull { it.id == id }
+
+    fun file(context: Context): File = file(context, REAL_ESRGAN_X4PLUS)
+
+    fun file(context: Context, model: ModelDefinition): File =
+        File(File(context.filesDir, "models"), model.fileName)
 }
