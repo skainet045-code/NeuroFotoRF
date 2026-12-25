@@ -27,11 +27,15 @@ import androidx.core.content.FileProvider
 import com.neurofotorf.image.EnhancementMode
 import com.neurofotorf.image.PhotoDecoder
 import com.neurofotorf.image.PhotoEnhancementWorker
+import com.neurofotorf.model.LaMaModel
 import com.neurofotorf.model.ModelCatalog
 import com.neurofotorf.model.ModelDownloadWorker
 import com.neurofotorf.model.RealEsrganModel
 import com.neurofotorf.storage.PhotoStore
 import com.neurofotorf.ui.BeforeAfterSlider
+import com.neurofotorf.ui.BrushStroke
+import com.neurofotorf.ui.DamageBrushEditor
+import com.neurofotorf.ui.createDamageMask
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.livedata.observeAsState
@@ -71,6 +75,12 @@ private fun NeuroFotoScreen() {
     }
     var message by remember { mutableStateOf("Фото остаётся на устройстве") }
     var mode by remember { mutableStateOf(EnhancementMode.PORTRAIT) }
+    var brushStrokes by remember { mutableStateOf<List<BrushStroke>>(emptyList()) }
+    var brushWidth by remember { mutableFloatStateOf(0.025f) }
+    var lamaAvailable by remember { mutableStateOf(false) }
+    var lamaBusy by remember { mutableStateOf(false) }
+    var lamaProgress by remember { mutableFloatStateOf(-1f) }
+    var lamaMessage by remember { mutableStateOf("LaMa восстанавливает выделенные кистью участки. Модель загружается отдельно.") }
 
     // Bitmaps are native allocations. Release replaced images only after Compose
     // has disposed the UI that was displaying them.
@@ -85,26 +95,82 @@ private fun NeuroFotoScreen() {
 
     LaunchedEffect(context) {
         val installedModelIsUsable = withContext(Dispatchers.IO) {
-            val modelFile = ModelCatalog.file(context)
-            if (!modelFile.isFile || modelFile.length() == 0L) {
-                false
-            } else {
-                try {
-                    RealEsrganModel.open(context).close()
-                    true
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    false
-                }
-            }
+            RealEsrganModel.isInstalled(context)
         }
         modelAvailable = installedModelIsUsable
         modelChecking = false
         modelMessage = if (installedModelIsUsable) {
-            "Модель Real-ESRGAN x4 проверена. Она обрабатывает каждый тайл в x4; итоговое разрешение автоматически ограничивается доступной памятью телефона и показывается после обработки."
+            "Модель Real-ESRGAN x4 проверена и готова: каждый режим сначала выполняет нейросетевое увеличение, затем применяет выбранную настройку."
         } else {
             "AI-модель не найдена или не прошла проверку. Скачайте её заново для нейросетевого увеличения."
+        }
+    }
+
+    LaunchedEffect(context) {
+        lamaAvailable = withContext(Dispatchers.IO) {
+            LaMaModel.isInstalled(context)
+        }
+        lamaMessage = if (lamaAvailable) {
+            "Найден локальный файл LaMa. SHA-256 и ONNX-контракт проверяются перед запуском; модель ещё не одобрена для обычной загрузки."
+        } else {
+            "LaMa ожидает Android-проверки; скачивание модели пока не разрешено."
+        }
+    }
+
+    val lamaWorkName = remember {
+        ModelDownloadWorker.uniqueWorkName(LaMaModel.MODEL_ID)
+    }
+    val lamaDownloadInfos by WorkManager.getInstance(context)
+        .getWorkInfosForUniqueWorkLiveData(lamaWorkName)
+        .observeAsState(emptyList())
+    LaunchedEffect(lamaDownloadInfos) {
+        val info = lamaDownloadInfos.firstOrNull {
+            it.state == androidx.work.WorkInfo.State.RUNNING ||
+                it.state == androidx.work.WorkInfo.State.ENQUEUED ||
+                it.state == androidx.work.WorkInfo.State.BLOCKED
+        } ?: lamaDownloadInfos.maxByOrNull {
+            maxOf(
+                it.outputData.getLong(ModelDownloadWorker.KEY_REQUESTED_AT, 0L),
+                it.progress.getLong(ModelDownloadWorker.KEY_REQUESTED_AT, 0L)
+            )
+        } ?: return@LaunchedEffect
+        when (info.state) {
+            androidx.work.WorkInfo.State.ENQUEUED,
+            androidx.work.WorkInfo.State.BLOCKED,
+            androidx.work.WorkInfo.State.RUNNING -> {
+                lamaBusy = true
+                lamaProgress = info.progress.getFloat(ModelDownloadWorker.KEY_PROGRESS, -1f)
+                val downloaded = info.progress.getLong(ModelDownloadWorker.KEY_DOWNLOADED_BYTES, 0L)
+                val total = info.progress.getLong(ModelDownloadWorker.KEY_TOTAL_BYTES, -1L)
+                lamaMessage = if (total > 0L) {
+                    "Загружено %.1f из %.1f МБ".format(downloaded / 1048576f, total / 1048576f)
+                } else {
+                    "Загрузка LaMa выполняется в фоне…"
+                }
+            }
+            androidx.work.WorkInfo.State.SUCCEEDED -> {
+                lamaBusy = false
+                lamaAvailable = withContext(Dispatchers.IO) {
+                    LaMaModel.isInstalled(context)
+                }
+                lamaProgress = if (lamaAvailable) 1f else -1f
+                lamaMessage = if (lamaAvailable) {
+                    "LaMa загружена. Контрольная сумма проверена загрузчиком."
+                } else {
+                    "Файл модели не прошёл проверку размера. Повторите загрузку."
+                }
+            }
+            androidx.work.WorkInfo.State.FAILED -> {
+                lamaBusy = false
+                lamaAvailable = false
+                lamaMessage = "Ошибка загрузки LaMa: " +
+                    (info.outputData.getString(ModelDownloadWorker.KEY_ERROR) ?: "неизвестная ошибка")
+            }
+            androidx.work.WorkInfo.State.CANCELLED -> {
+                lamaBusy = false
+                lamaMessage = "Загрузка LaMa отменена."
+            }
+            else -> Unit
         }
     }
 
@@ -160,18 +226,13 @@ private fun NeuroFotoScreen() {
                     modelChecking = true
                     modelMessage = "Проверяем ONNX-модель и тестовый запуск…"
                     try {
-                        withContext(Dispatchers.IO) {
-                            val verified = RealEsrganModel.open(context)
-                            try {
-                                // Opening performs the metadata validation and a small
-                                // inference smoke test. Do not keep a session in the UI.
-                            } finally {
-                                verified.close()
-                            }
+                        val integrityVerified = withContext(Dispatchers.IO) {
+                            RealEsrganModel.isInstalled(context)
                         }
+                        check(integrityVerified) { "SHA-256 Real-ESRGAN не совпадает" }
                         modelAvailable = true
                         modelProgress = 1f
-                        modelMessage = "Real-ESRGAN x4 загружена, SHA-256 и ONNX smoke test проверены."
+                        modelMessage = "Real-ESRGAN x4 загружена, SHA-256 проверен. ONNX runtime проверяется внутри фоновой задачи."
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
@@ -247,6 +308,7 @@ private fun NeuroFotoScreen() {
                     if (processed != null) {
                         result = processed
                         val usedAi = info.outputData.getBoolean(PhotoEnhancementWorker.KEY_USED_AI, false)
+                        val usedInpainting = info.outputData.getBoolean(PhotoEnhancementWorker.KEY_USED_INPAINTING, false)
                         val modelWarning = info.outputData.getString(PhotoEnhancementWorker.KEY_MODEL_WARNING)
                         if (!modelWarning.isNullOrBlank()) {
                             // The model may have become unreadable after startup validation.
@@ -254,28 +316,12 @@ private fun NeuroFotoScreen() {
                             modelAvailable = false
                             modelMessage = "AI-модель повреждена или несовместима. Скачайте её заново."
                         }
-                        val outputScale = info.outputData.getFloat(
-                            PhotoEnhancementWorker.KEY_OUTPUT_SCALE,
-                            1f
-                        )
-                        val modelScale = info.outputData.getInt(
-                            PhotoEnhancementWorker.KEY_MODEL_SCALE,
-                            1
-                        )
-                        val outputDimensions = "%d×%d".format(
-                            info.outputData.getInt(PhotoEnhancementWorker.KEY_OUTPUT_WIDTH, processed.width),
-                            info.outputData.getInt(PhotoEnhancementWorker.KEY_OUTPUT_HEIGHT, processed.height)
-                        )
-                        val scaleLabel = "%.2f×".format(outputScale)
                         message = when {
-                            usedAi && outputScale + 0.01f < modelScale ->
-                                "Готово · Real-ESRGAN обработал тайлы в x$modelScale, итоговый размер ограничен памятью: $scaleLabel ($outputDimensions)."
-                            usedAi ->
-                                "Готово · Real-ESRGAN x$modelScale · $outputDimensions · обработка завершена в фоне"
-                            !modelWarning.isNullOrBlank() ->
-                                "Готово · локальные фильтры · итоговый масштаб $scaleLabel ($outputDimensions). AI-модель не прошла проверку — её можно скачать заново."
-                            else ->
-                                "Готово · локальная обработка · итоговый масштаб $scaleLabel ($outputDimensions)"
+                            usedInpainting && usedAi -> "Готово · LaMa восстановила выделенные участки · Real-ESRGAN x4"
+                            usedInpainting -> "Готово · LaMa восстановила выделенные участки"
+                            usedAi -> "Готово · Real-ESRGAN x4 · обработка завершена в фоне"
+                            !modelWarning.isNullOrBlank() -> "Готово · локальная обработка. AI-модель не прошла проверку — её можно скачать заново."
+                            else -> "Готово · локальная обработка завершена в фоне"
                         }
                     } else {
                         message = "Обработка завершена, но результат не удалось открыть."
@@ -316,7 +362,8 @@ private fun NeuroFotoScreen() {
                     } else {
                         original = decoded
                         result = null
-                        message = "Фото загружено — теперь нажмите «Улучшить фото»"
+                        brushStrokes = emptyList()
+                        message = "Фото загружено — кистью выделите царапины или разрывы либо сразу улучшите фото"
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -370,11 +417,12 @@ private fun NeuroFotoScreen() {
                             Modifier.fillMaxWidth().height(270.dp)
                         )
                     } else if (original != null) {
-                        androidx.compose.foundation.Image(
-                            original!!.asImageBitmap(),
-                            null,
-                            Modifier.fillMaxWidth().height(250.dp),
-                            contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                        DamageBrushEditor(
+                            bitmap = original!!,
+                            strokes = brushStrokes,
+                            brushWidthFraction = brushWidth,
+                            onStrokesChange = { brushStrokes = it },
+                            modifier = Modifier.fillMaxWidth().height(250.dp)
                         )
                     } else {
                         Box(
@@ -384,6 +432,31 @@ private fun NeuroFotoScreen() {
                             Text(
                                 "Выберите фотографию для улучшения",
                                 color = Color(0xFF9AA3B2)
+                            )
+                        }
+                    }
+
+                    if (original != null && result == null) {
+                        Text("Кисть для царапин и разрывов", color = Color.White)
+                        Slider(
+                            value = brushWidth,
+                            onValueChange = { brushWidth = it },
+                            valueRange = 0.006f..0.06f,
+                            enabled = !busy
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                enabled = brushStrokes.isNotEmpty() && !busy,
+                                onClick = { brushStrokes = brushStrokes.dropLast(1) }
+                            ) { Text("Отменить мазок") }
+                            OutlinedButton(
+                                enabled = brushStrokes.isNotEmpty() && !busy,
+                                onClick = { brushStrokes = emptyList() }
+                            ) { Text("Очистить") }
+                            Text(
+                                if (brushStrokes.isEmpty()) "Не выделено" else "Мазков: ${brushStrokes.size}",
+                                color = Color(0xFF9AA3B2),
+                                modifier = Modifier.align(Alignment.CenterVertically)
                             )
                         }
                     }
@@ -444,7 +517,7 @@ private fun NeuroFotoScreen() {
                         Triple(
                             EnhancementMode.SUPER_SHARP_X2,
                             "Детализация",
-                            "Обработка тайлов моделью x4 с более сильной резкостью; итоговый масштаб зависит от размера фото и доступной памяти."
+                            "Нейросетевое увеличение x4 с более сильным акцентом на резкость."
                         ),
                         Triple(
                             EnhancementMode.COLOR,
@@ -454,17 +527,17 @@ private fun NeuroFotoScreen() {
                         Triple(
                             EnhancementMode.DENOISE,
                             "Убрать шум",
-                            "Сначала обработка тайлов моделью x4, затем подавление шума; итоговый масштаб зависит от лимита памяти."
+                            "Сначала AI-увеличение x4, затем подавление шума с сохранением границ."
                         ),
                         Triple(
                             EnhancementMode.DETAIL,
                             "Микродетали",
-                            "Обработка тайлов моделью x4 с дополнительным подчёркиванием микродеталей."
+                            "AI-увеличение x4 с дополнительным подчёркиванием микродеталей."
                         ),
                         Triple(
                             EnhancementMode.QUALITY,
                             "Тон и контраст",
-                            "Обработка тайлов моделью x4 с мягкой коррекцией тона и контраста."
+                            "AI-увеличение x4 с мягкой коррекцией тона и контраста."
                         )
                     ).forEach { (value, label, description) ->
                         Row(
@@ -514,7 +587,7 @@ private fun NeuroFotoScreen() {
                     Text("AI-модель Real-ESRGAN x4", color = Color.White,
                         style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Загружается один раз (~64 МБ). Инференс выполняется тайлами; итоговый размер результата ограничивается памятью телефона, точный масштаб показывается после обработки.",
+                        "Загружается один раз (~64 МБ). После этого обработка работает локально.",
                         color = Color(0xFF9AA3B2),
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -567,12 +640,44 @@ private fun NeuroFotoScreen() {
                 }
             }
 
+            Card(
+                colors = CardDefaults.cardColors(containerColor = cardColor),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("LaMa · восстановление повреждений", color = Color.White,
+                        style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "LaMa пока находится в каталоге как кандидат. Загрузка отключена до проверки точного ONNX-файла на Android Runtime, памяти и скорости; фотографии не отправляются на сервер.",
+                        color = Color(0xFF9AA3B2), style = MaterialTheme.typography.bodySmall
+                    )
+                    Button(
+                        enabled = false,
+                        onClick = {},
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (lamaAvailable) "LaMa установлена · проверка перед запуском"
+                            else "Загрузка пока отключена")
+                    }
+                    if (lamaBusy) {
+                        if (lamaProgress in 0.001f..1f) {
+                            LinearProgressIndicator(progress = { lamaProgress }, modifier = Modifier.fillMaxWidth())
+                        } else {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                    Text(lamaMessage, color = if (lamaAvailable) Color(0xFFB7E2C2)
+                        else Color(0xFF9AA3B2), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Button(
-                    enabled = original != null && !busy && !modelBusy && !modelChecking,
+                    enabled = original != null && !busy && !modelBusy && !lamaBusy && !modelChecking && (brushStrokes.isEmpty() || lamaAvailable),
                     onClick = {
                         val source = original ?: return@Button
                         val selectedMode = mode
@@ -582,6 +687,7 @@ private fun NeuroFotoScreen() {
                         message = "Готовим фоновую обработку…"
                         scope.launch {
                             var inputFile: File? = null
+                            var maskFile: File? = null
                             try {
                                 inputFile = withContext(Dispatchers.IO) {
                                     val directory = File(context.filesDir, "processing").apply { mkdirs() }
@@ -594,10 +700,31 @@ private fun NeuroFotoScreen() {
                                         }
                                     }
                                 }
+                                if (brushStrokes.isNotEmpty()) {
+                                    val createdMaskFile = File(
+                                        File(context.filesDir, "processing"),
+                                        "mask-" + UUID.randomUUID() + ".png"
+                                    )
+                                    maskFile = createdMaskFile
+                                    withContext(Dispatchers.IO) {
+                                        val mask = createDamageMask(source.width, source.height, brushStrokes)
+                                        try {
+                                            FileOutputStream(createdMaskFile).use { stream ->
+                                                check(mask.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+                                                    "Не удалось сохранить маску повреждений"
+                                                }
+                                                stream.fd.sync()
+                                            }
+                                        } finally {
+                                            mask.recycle()
+                                        }
+                                    }
+                                }
                                 val request = OneTimeWorkRequestBuilder<PhotoEnhancementWorker>()
                                     .setInputData(
                                         workDataOf(
                                             PhotoEnhancementWorker.KEY_INPUT_FILE to inputFile.absolutePath,
+                                            PhotoEnhancementWorker.KEY_MASK_FILE to (maskFile?.absolutePath ?: ""),
                                             PhotoEnhancementWorker.KEY_MODE to selectedMode.name,
                                             PhotoEnhancementWorker.KEY_REQUESTED_AT to System.currentTimeMillis()
                                         )
@@ -623,15 +750,18 @@ private fun NeuroFotoScreen() {
                                     message = "Обработка запущена. Можно свернуть приложение — задача продолжится в фоне."
                                 } else {
                                     inputFile.delete()
+                                    maskFile?.delete()
                                     busy = false
                                     message = "Другая фотография уже обрабатывается. Дождитесь её завершения."
                                 }
                             } catch (cancelled: CancellationException) {
                                 inputFile?.delete()
+                                maskFile?.delete()
                                 busy = false
                                 throw cancelled
                             } catch (error: Exception) {
                                 inputFile?.delete()
+                                maskFile?.delete()
                                 busy = false
                                 message = "Не удалось запустить обработку: " + error.localizedMessage
                             }
@@ -639,7 +769,7 @@ private fun NeuroFotoScreen() {
                     },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(if (busy) "Обработка…" else "Улучшить фото")
+                    Text(if (busy) "Обработка…" else if (brushStrokes.isNotEmpty()) "Восстановить и улучшить" else "Улучшить фото")
                 }
                 if (busy) {
                     OutlinedButton(
