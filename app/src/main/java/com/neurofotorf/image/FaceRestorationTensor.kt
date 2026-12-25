@@ -16,7 +16,7 @@ object FaceRestorationTensor {
     fun encodeInput(argbPixels: IntArray, width: Int, height: Int): FloatBuffer {
         require(width > 0 && height > 0)
         val pixelCount = width.toLong() * height
-        require(pixelCount <= Int.MAX_VALUE && argbPixels.size.toLong() == pixelCount) {
+        require(pixelCount <= Int.MAX_VALUE / 12 && argbPixels.size.toLong() == pixelCount) {
             "Pixel count does not match dimensions"
         }
         val count = pixelCount.toInt()
@@ -35,7 +35,7 @@ object FaceRestorationTensor {
     fun decodeOutput(output: FloatBuffer, width: Int, height: Int): IntArray {
         require(width > 0 && height > 0)
         val pixelCountLong = width.toLong() * height
-        require(pixelCountLong <= Int.MAX_VALUE)
+        require(pixelCountLong <= Int.MAX_VALUE / 3)
         val pixelCount = pixelCountLong.toInt()
         require(output.remaining() == pixelCount * 3) {
             "Expected ${pixelCount * 3} output floats, got ${output.remaining()}"
