@@ -565,11 +565,13 @@ private fun NeuroFotoScreen() {
                                                 detection.width, detection.height, Bitmap.Config.ARGB_8888
                                             )
                                             mask.setPixels(pixels, 0, detection.width, 0, 0, detection.width, detection.height)
-                                            suggestionMask = mask
-                                            detectionMessage = if (detection.candidatePixels == 0) {
-                                                "Явных линейных повреждений не найдено. Можно выделить их кистью."
+                                            if (detection.candidatePixels == 0) {
+                                                mask.recycle()
+                                                suggestionMask = null
+                                                detectionMessage = "Явных линейных повреждений не найдено. Можно выделить их кистью."
                                             } else {
-                                                "Найдено кандидатов: ${detection.candidatePixels}. Красная область — только подсказка; проверьте и при необходимости дополните кистью."
+                                                suggestionMask = mask
+                                                detectionMessage = "Найдено кандидатов: ${detection.candidatePixels}. Красная область — только подсказка; проверьте и при необходимости дополните кистью."
                                             }
                                         } catch (error: Exception) {
                                             detectionMessage = "Не удалось проанализировать фото: ${error.localizedMessage}"
@@ -603,7 +605,7 @@ private fun NeuroFotoScreen() {
                     }
 
                     Button(
-                        enabled = !busy && !modelBusy && !loadingPhoto,
+                        enabled = !busy && !modelBusy && !loadingPhoto && !detectingDamage,
                         onClick = {
                             message = "Выберите фотографию в галерее…"
                             picker.launch(
