@@ -24,7 +24,7 @@ object ProcessingSummaryFormatter {
         if (values.isEmpty()) return ""
         val details = labels.mapNotNull { (key, label) -> values[key]?.let { "$label ${formatDuration(it)}" } }
         if (details.isEmpty()) return ""
-        val total = values.values.fold(0L) { acc, value ->
+        val total = values.filterKeys { it in labels }.values.fold(0L) { acc, value ->
             if (Long.MAX_VALUE - acc < value) Long.MAX_VALUE else acc + value
         }
         return "Время этапов: ${details.joinToString(" · ")} · всего ${formatDuration(total)}"
