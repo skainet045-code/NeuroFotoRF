@@ -201,41 +201,51 @@ class PhotoEnhancementWorker(
                 maxOutputPixels = maxOutputPixels
             )
 
-            var lastProgressPercent = -1
             var lastNotificationPercent = -5
+            var completedTilesSoFar = 0
+            var lastCompletedTileMillis = 0L
+            var averageCompletedTileMillis = 0L
             val processingStarted = SystemClock.elapsedRealtime()
             val enhanced = processor.processToBitmap(
                 source = processingSource,
                 mode = mode,
                 onTileStarted = { tileNumber, totalTiles, startedAtEpochMillis ->
+                    val fraction = completedTilesSoFar.toFloat() / totalTiles.toFloat()
+                    val overallFraction = if (usedInpainting) 0.12f + fraction * 0.88f else fraction
                     setProgress(workDataOf(
+                        KEY_PROGRESS to overallFraction,
                         KEY_STARTED_AT to processingStartedAt,
+                        KEY_TILES_COMPLETED to completedTilesSoFar,
+                        KEY_TILES_TOTAL to totalTiles,
+                        KEY_TILE_LAST_MS to lastCompletedTileMillis,
+                        KEY_TILE_AVERAGE_MS to averageCompletedTileMillis,
                         KEY_CURRENT_TILE_NUMBER to tileNumber,
                         KEY_CURRENT_TILE_STARTED_AT to startedAtEpochMillis,
-                        KEY_TILES_TOTAL to totalTiles,
                         KEY_INPUT_FILE to inputFile.absolutePath,
                         KEY_REQUESTED_AT to requestedAt
                     ))
                 }
             ) { completedTiles, totalTiles, lastTileMillis, averageTileMillis ->
+                completedTilesSoFar = completedTiles
+                lastCompletedTileMillis = lastTileMillis
+                averageCompletedTileMillis = averageTileMillis
                 val fraction = completedTiles.toFloat() / totalTiles.toFloat()
                 val overallFraction = if (usedInpainting) 0.12f + fraction * 0.88f else fraction
                 val percent = (overallFraction * 100f).toInt().coerceIn(0, 100)
-                // WorkManager updates are suspend calls: don't block the inference thread
-                // with runBlocking for every tile.
-                if (percent != lastProgressPercent) {
-                    setProgress(workDataOf(
-                        KEY_PROGRESS to overallFraction,
-                        KEY_STARTED_AT to processingStartedAt,
-                        KEY_TILES_COMPLETED to completedTiles,
-                        KEY_TILES_TOTAL to totalTiles,
-                        KEY_TILE_LAST_MS to lastTileMillis,
-                        KEY_TILE_AVERAGE_MS to averageTileMillis,
-                        KEY_INPUT_FILE to inputFile.absolutePath,
-                        KEY_REQUESTED_AT to requestedAt
-                    ))
-                    lastProgressPercent = percent
-                }
+                // Publish every completed tile so the displayed count and timing are exact.
+                // Notification updates remain throttled to avoid excessive system notifications.
+                setProgress(workDataOf(
+                    KEY_PROGRESS to overallFraction,
+                    KEY_STARTED_AT to processingStartedAt,
+                    KEY_TILES_COMPLETED to completedTiles,
+                    KEY_TILES_TOTAL to totalTiles,
+                    KEY_TILE_LAST_MS to lastTileMillis,
+                    KEY_TILE_AVERAGE_MS to averageTileMillis,
+                    KEY_CURRENT_TILE_NUMBER to 0,
+                    KEY_CURRENT_TILE_STARTED_AT to 0L,
+                    KEY_INPUT_FILE to inputFile.absolutePath,
+                    KEY_REQUESTED_AT to requestedAt
+                ))
                 if (percent == 100 || percent - lastNotificationPercent >= 5) {
                     setForeground(createForegroundInfo(percent))
                     lastNotificationPercent = percent
