@@ -37,6 +37,19 @@ class PixelEnhancerTest {
     }
 
     @Test
+    fun processingDoesNotModifyCallerPixelBuffer() {
+        val input = intArrayOf(
+            0xFF000000.toInt(), 0xFF404040.toInt(), 0xFF808080.toInt(),
+            0xFFC0C0C0.toInt(), 0xFFFFFFFF.toInt(), 0xFF202020.toInt()
+        )
+        val original = input.copyOf()
+
+        PixelEnhancer.process(input, 3, 2, PixelEnhancementMode.DETAIL)
+
+        assertTrue(input.contentEquals(original))
+    }
+
+    @Test
     fun qualityModeChangesColorWhilePreservingAlpha() {
         val input = intArrayOf(0xFF4080C0.toInt())
         val result = PixelEnhancer.process(input, 1, 1, PixelEnhancementMode.QUALITY)
