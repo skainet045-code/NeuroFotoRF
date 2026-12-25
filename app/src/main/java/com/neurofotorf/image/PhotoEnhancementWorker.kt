@@ -114,6 +114,7 @@ class PhotoEnhancementWorker(
                 usedInpainting = true
                 setProgress(workDataOf(
                     KEY_PROGRESS to 0.12f,
+                    KEY_STARTED_AT to processingStartedAt,
                     KEY_INPUT_FILE to inputFile.absolutePath,
                     KEY_REQUESTED_AT to requestedAt
                 ))
