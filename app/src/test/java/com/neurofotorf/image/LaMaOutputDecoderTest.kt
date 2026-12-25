@@ -1,6 +1,5 @@
 package com.neurofotorf.image
 
-import android.graphics.Color
 import java.nio.FloatBuffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -12,8 +11,8 @@ class LaMaOutputDecoderTest {
         val values = FloatBuffer.wrap(floatArrayOf(255f, 0f, 0f, 128f, 128f, 255f))
         values.position(0)
         val pixels = LaMaOutputDecoder.decodeRgbNchw(values, longArrayOf(1, 3, 1, 2), 2, 1)
-        assertEquals(Color.rgb(255, 0, 128), pixels[0])
-        assertEquals(Color.rgb(0, 128, 255), pixels[1])
+        assertEquals(0xFFFF0080.toInt(), pixels[0])
+        assertEquals(0xFF0080FF.toInt(), pixels[1])
         assertEquals(0, values.position())
     }
 
@@ -22,7 +21,7 @@ class LaMaOutputDecoderTest {
             FloatBuffer.wrap(floatArrayOf(-4f, 300f, 12f)),
             longArrayOf(1, 3, 1, 1), 1, 1
         )
-        assertEquals(Color.rgb(0, 255, 12), pixels[0])
+        assertEquals(0xFF00FF0C.toInt(), pixels[0])
     }
 
     @Test fun rejectsUnexpectedShape() {
