@@ -42,6 +42,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.livedata.observeAsState
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
@@ -67,6 +68,8 @@ private fun NeuroFotoScreen() {
     var progress by remember { mutableFloatStateOf(0f) }
     var processingTilesCompleted by remember { mutableIntStateOf(0) }
     var processingTilesTotal by remember { mutableIntStateOf(0) }
+    var processingStartedAt by remember { mutableLongStateOf(0L) }
+    var processingElapsedSeconds by remember { mutableLongStateOf(0L) }
     var busy by remember { mutableStateOf(false) }
     var loadingPhoto by remember { mutableStateOf(false) }
     var modelBusy by remember { mutableStateOf(false) }
@@ -275,6 +278,16 @@ private fun NeuroFotoScreen() {
         }
     }
 
+    LaunchedEffect(busy, processingStartedAt) {
+        if (busy && processingStartedAt > 0L) {
+            while (true) {
+                processingElapsedSeconds = ((System.currentTimeMillis() - processingStartedAt)
+                    .coerceAtLeast(0L) / 1_000L)
+                delay(1_000L)
+            }
+        }
+    }
+
     LaunchedEffect(workInfos) {
         val info = workInfos.firstOrNull {
             it.state == androidx.work.WorkInfo.State.RUNNING ||
@@ -294,6 +307,7 @@ private fun NeuroFotoScreen() {
                 progress = info.progress.getFloat(PhotoEnhancementWorker.KEY_PROGRESS, 0f)
                 processingTilesCompleted = info.progress.getInt(PhotoEnhancementWorker.KEY_TILES_COMPLETED, 0)
                 processingTilesTotal = info.progress.getInt(PhotoEnhancementWorker.KEY_TILES_TOTAL, 0)
+                processingStartedAt = info.progress.getLong(PhotoEnhancementWorker.KEY_STARTED_AT, 0L)
                 if (original == null) {
                     val activeInputPath = info.progress.getString(PhotoEnhancementWorker.KEY_INPUT_FILE)
                     val restored: Bitmap? = activeInputPath?.let { path ->
@@ -905,6 +919,15 @@ private fun NeuroFotoScreen() {
                 if (processingTilesTotal > 0) {
                     Text(
                         "Обработано тайлов: $processingTilesCompleted из $processingTilesTotal",
+                        color = Color(0xFF9AA3B2),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                if (processingStartedAt > 0L) {
+                    val elapsedMinutes = processingElapsedSeconds / 60L
+                    val elapsedSeconds = processingElapsedSeconds % 60L
+                    Text(
+                        "Время обработки: ${elapsedMinutes} мин ${elapsedSeconds} с",
                         color = Color(0xFF9AA3B2),
                         style = MaterialTheme.typography.bodySmall
                     )
